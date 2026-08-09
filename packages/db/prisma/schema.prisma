@@ -1,0 +1,238 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Installation {
+  id                   String                @id @default(cuid())
+  githubInstallationId String                @unique
+  accountId            String
+  accountLogin         String
+  accountType          String
+  targetType           String
+  permissions          Json
+  events               String[]
+  suspendedAt          DateTime?
+  createdAt            DateTime
+  updatedAt            DateTime
+  auditLogs            AuditLog[]
+  settings             InstallationSettings?
+  repositories         Repository[]
+
+  @@index([accountId])
+  @@index([accountLogin])
+}
+
+model InstallationSettings {
+  id             String       @id @default(cuid())
+  installationId String       @unique
+  mode           String       @default("notify-only")
+  autoPrEnabled  Boolean      @default(false)
+  vendors        String[]     @default(["openai", "anthropic", "google-gemini"])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+}
+
+model Repository {
+  id                  String               @id @default(cuid())
+  installationId      String
+  githubRepoId        String
+  name                String
+  fullName            String               @unique
+  private             Boolean
+  defaultBranch       String
+  language            String?
+  mode                String               @default("notify-only")
+  autoPrEnabled       Boolean              @default(false)
+  lastScannedAt       DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  auditLogs           AuditLog[]
+  codeLocations       CodeLocation[]
+  deliveries          Delivery[]
+  notificationImpacts NotificationImpact[]
+  proposedFixes       ProposedFix[]
+  installation        Installation         @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  vendorUsages        RepositoryVendor[]
+
+  @@unique([installationId, githubRepoId])
+  @@index([fullName])
+}
+
+model Vendor {
+  id                String               @id @default(cuid())
+  name              String               @unique
+  displayName       String
+  packageNames      String[]
+  repoUrl           String
+  releaseSources    Json
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  apiSurfaces       ApiSurface[]
+  codeLocations     CodeLocation[]
+  repositoryVendors RepositoryVendor[]
+  notifications     VendorNotification[]
+  releases          VendorRelease[]
+}
+
+model RepositoryVendor {
+  id           String     @id @default(cuid())
+  repositoryId String
+  vendorId     String
+  version      String
+  detectedAt   DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  vendor       Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, vendorId])
+  @@index([vendorId])
+}
+
+model CodeLocation {
+  id                 String     @id @default(cuid())
+  repositoryId       String
+  vendorId           String
+  sdkVersion         String
+  filePath           String
+  startLine          Int
+  endLine            Int
+  symbolPath         String
+  callSignature      Json?
+  surroundingContext String?
+  updatedAt          DateTime   @updatedAt
+  repository         Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  vendor             Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([repositoryId, vendorId])
+  @@index([symbolPath])
+  @@index([filePath])
+}
+
+model VendorNotification {
+  id          String               @id @default(cuid())
+  vendorId    String
+  version     String
+  payload     Json
+  receivedAt  DateTime             @default(now())
+  processedAt DateTime?
+  status      String               @default("pending")
+  impacts     NotificationImpact[]
+  vendor      Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+}
+
+model NotificationImpact {
+  id             String             @id @default(cuid())
+  notificationId String
+  repositoryId   String
+  status         String             @default("pending")
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  notification   VendorNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  repository     Repository         @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, repositoryId])
+}
+
+model VendorRelease {
+  id              String           @id @default(cuid())
+  vendorId        String
+  version         String
+  tagName         String?
+  releasedAt      DateTime
+  changelogText   String?
+  rawData         Json
+  createdAt       DateTime         @default(now())
+  apiSurface      ApiSurface?
+  breakingChanges BreakingChange[]
+  vendor          Vendor           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, version])
+  @@index([releasedAt])
+}
+
+model ApiSurface {
+  id        String         @id @default(cuid())
+  vendorId  String
+  releaseId String?        @unique
+  version   String
+  symbols   Json
+  createdAt DateTime       @default(now())
+  release   VendorRelease? @relation(fields: [releaseId], references: [id])
+  vendor    Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, version])
+}
+
+model BreakingChange {
+  id             String        @id @default(cuid())
+  releaseId      String
+  symbol         String
+  classification String
+  confidence     Float
+  reason         String
+  evidence       Json
+  oldSignature   Json?
+  newSignature   Json?
+  createdAt      DateTime      @default(now())
+  release        VendorRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  proposedFixes  ProposedFix[]
+
+  @@index([releaseId, classification])
+}
+
+model ProposedFix {
+  id               String         @id @default(cuid())
+  breakingChangeId String
+  repositoryId     String
+  patch            Json
+  explanation      String
+  validatorResult  Json?
+  status           String         @default("pending")
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deliveries       Delivery[]
+  breakingChange   BreakingChange @relation(fields: [breakingChangeId], references: [id], onDelete: Cascade)
+  repository       Repository     @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@index([repositoryId, status])
+}
+
+model Delivery {
+  id                String      @id @default(cuid())
+  fixId             String
+  repositoryId      String
+  mode              String
+  githubIssueNumber Int?
+  githubPrNumber    Int?
+  githubUrl         String?
+  status            String      @default("pending")
+  errorMessage      String?
+  createdAt         DateTime    @default(now())
+  fix               ProposedFix @relation(fields: [fixId], references: [id], onDelete: Cascade)
+  repository        Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@index([repositoryId, createdAt])
+}
+
+model AuditLog {
+  id             String        @id @default(cuid())
+  installationId String?
+  repositoryId   String?
+  event          String
+  level          String        @default("info")
+  message        String
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+  installation   Installation? @relation(fields: [installationId], references: [id])
+  repository     Repository?   @relation(fields: [repositoryId], references: [id])
+
+  @@index([installationId, createdAt])
+  @@index([repositoryId, createdAt])
+  @@index([event, createdAt])
+}

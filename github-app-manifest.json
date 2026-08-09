@@ -1,0 +1,34 @@
+{
+  "name": "Picket",
+  "description": "Watches the SDKs your product depends on. Opens the fix before your build breaks.",
+  "url": "https://github.com/your-org/picket",
+  "hook_attributes": {
+    "url": "https://your-domain.com/api/github/webhooks"
+  },
+  "redirect_url": "https://your-domain.com/github-app/callback",
+  "callback_urls": ["https://your-domain.com/github-app/callback"],
+  "setup_url": "https://your-domain.com/github-app/setup",
+  "public": false,
+  "default_events": [
+    "installation",
+    "installation_repositories",
+    "push",
+    "repository"
+  ],
+  "default_permissions": {
+    "contents": "read",
+    "metadata": "read",
+    "issues": "write",
+    "pull_requests": "write",
+    "repository_hooks": "read",
+    "actions": "read"
+  },
+  "optional_events": [
+    "release",
+    "workflow_run"
+  ],
+  "optional_permissions": {
+    "contents": "write",
+    "workflows": "write"
+  }
+}

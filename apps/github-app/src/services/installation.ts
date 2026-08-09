@@ -1,0 +1,101 @@
+import { Context } from "probot";
+import { logger } from "../utils/logger.js";
+import { db } from "@picket/db";
+
+function toInstallationId(id: number | string): string {
+  return String(id);
+}
+
+export class InstallationService {
+  async handleInstallationCreated(context: Context<"installation.created">) {
+    const { installation } = context.payload;
+    const installationId = toInstallationId(installation.id);
+
+    const log = logger.child({
+      installation_id: installationId,
+      account: installation.account.login,
+      account_type: installation.account.type,
+    });
+
+    // Store installation in database
+    await db.installation.upsert({
+      where: { githubInstallationId: installationId },
+      create: {
+        githubInstallationId: installationId,
+        accountId: toInstallationId(installation.account.id),
+        accountLogin: installation.account.login,
+        accountType: installation.account.type,
+        targetType: installation.target_type,
+        permissions: installation.permissions as any,
+        events: installation.events as any,
+        suspendedAt: installation.suspended_at ? new Date(installation.suspended_at) : null,
+        createdAt: new Date(installation.created_at),
+        updatedAt: new Date(installation.updated_at),
+      },
+      update: {
+        accountLogin: installation.account.login,
+        accountType: installation.account.type,
+        targetType: installation.target_type,
+        permissions: installation.permissions as any,
+        events: installation.events as any,
+        suspendedAt: installation.suspended_at ? new Date(installation.suspended_at) : null,
+        updatedAt: new Date(installation.updated_at),
+      },
+    });
+
+    // Create default settings for new installation
+    await db.installationSettings.upsert({
+      where: { installationId: installationId },
+      create: {
+        installationId: installationId,
+        mode: "notify-only",
+        autoPrEnabled: false,
+        vendors: ["openai", "anthropic", "google-gemini"],
+      },
+      update: {},
+    });
+
+    log.info("Installation stored in database");
+  }
+
+  async handleInstallationDeleted(context: Context<"installation.deleted">) {
+    const { installation } = context.payload;
+    const installationId = toInstallationId(installation.id);
+
+    await db.installation.delete({
+      where: { githubInstallationId: installationId },
+    });
+
+    logger.info({ installation_id: installationId }, "Installation deleted from database");
+  }
+
+  async handleInstallationSuspended(context: Context<"installation.suspend">) {
+    const { installation } = context.payload;
+    const installationId = toInstallationId(installation.id);
+
+    await db.installation.update({
+      where: { githubInstallationId: installationId },
+      data: {
+        suspendedAt: new Date(installation.suspended_at),
+        updatedAt: new Date(installation.updated_at),
+      },
+    });
+
+    logger.info({ installation_id: installationId }, "Installation suspended");
+  }
+
+  async handleInstallationUnsuspended(context: Context<"installation.unsuspend">) {
+    const { installation } = context.payload;
+    const installationId = toInstallationId(installation.id);
+
+    await db.installation.update({
+      where: { githubInstallationId: installationId },
+      data: {
+        suspendedAt: null,
+        updatedAt: new Date(installation.updated_at),
+      },
+    });
+
+    logger.info({ installation_id: installationId }, "Installation unsuspended");
+  }
+}

@@ -1,0 +1,45 @@
+FROM node:20-alpine AS base
+
+# Install dependencies only when needed
+FROM base AS deps
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+COPY apps/github-app/package.json ./apps/github-app/
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/db/package.json ./packages/db/
+
+RUN npm ci --workspaces --include-workspace-root
+
+# Generate Prisma Client
+COPY packages/db/prisma ./packages/db/prisma
+RUN npm run db:generate --workspace=packages/db
+
+# Rebuild the source code only when needed
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN npm run build --workspace=apps/github-app
+
+# Production image, copy all the files and run
+FROM base AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+
+COPY --from=builder /app/apps/github-app/dist ./dist
+COPY --from=builder /app/apps/github-app/package.json ./package.json
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages ./packages
+
+USER nextjs
+
+EXPOSE 3000
+
+CMD ["node", "dist/index.js"]

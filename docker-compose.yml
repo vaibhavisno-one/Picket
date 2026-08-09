@@ -1,0 +1,70 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: picket-postgres
+    environment:
+      POSTGRES_USER: picket
+      POSTGRES_PASSWORD: picket
+      POSTGRES_DB: picket
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U picket -d picket"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  github-app:
+    build:
+      context: .
+      dockerfile: apps/github-app/Dockerfile
+      target: deps
+    container_name: picket-github-app
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://picket:picket@postgres:5432/picket?schema=public
+      GITHUB_APP_ID: ${GITHUB_APP_ID}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY}
+      GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET}
+      WEBHOOK_URL: ${WEBHOOK_URL}
+      LOG_LEVEL: debug
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/github-app:/app/apps/github-app
+      - ./packages:/app/packages
+      - /app/node_modules
+      - /app/apps/github-app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: npm run dev --workspace=apps/github-app
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: deps
+    container_name: picket-web
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://picket:picket@postgres:5432/picket?schema=public
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./apps/web:/app/apps/web
+      - ./packages:/app/packages
+      - /app/node_modules
+      - /app/apps/web/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: npm run dev --workspace=apps/web
+
+volumes:
+  postgres_data:
