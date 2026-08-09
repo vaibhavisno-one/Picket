@@ -88,11 +88,18 @@ function Logo() {
       <motion.div
         whileHover={{ rotate: -10, scale: 1.05 }}
         transition={{ type: "spring", stiffness: 300 }}
-        className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-zinc-900 to-zinc-700 text-xs font-bold text-white"
+        className="flex h-7 w-7 items-center justify-center"
       >
-        P
+        <img
+          src="/logo.png"
+          alt="Picket Logo"
+          className="h-full w-full object-contain "
+        />
       </motion.div>
-      <span className="text-[15px] font-semibold tracking-tight">Picket</span>
+
+      <span className="text-[15px] font-semibold tracking-tight">
+
+      </span>
     </a>
   );
 }
@@ -614,7 +621,7 @@ function Pipeline() {
             initial={{ offsetDistance: "0%" }}
             animate={inView ? { offsetDistance: "100%" } : {}}
             transition={{ duration: 1.8, ease: "linear", repeat: Infinity, repeatDelay: 0.4 }}
-            style={{ offsetPath: 'path("M 40 75 H 760")' }}
+            style={{ offsetPath: 'path("M 60 75 H 760")' }}
           />
         )}
         {nodes.map((node, i) => {
@@ -627,8 +634,8 @@ function Pipeline() {
               transition={{ delay: reduced ? 0 : 0.35 + i * 0.18, duration: 0.5 }}
             >
               <circle cx={x} cy="75" r="26" fill="white" stroke="#e4e4e7" strokeWidth="1.5" />
-              <circle cx={x} cy="75" r="20" className={node.color} fill="currentColor" opacity="0.12" />
-              <g transform={`translate(${x - 8}, ${75 - 8})`}>
+              <circle cx={x} cy="75" r="30" className={node.color} fill="currentColor" opacity="0.12" />
+              <g transform={`translate(${x - 12}, ${73 - 8})`}>
                 <IconNode kind={node.icon} color={node.color} />
               </g>
             </motion.g>
@@ -642,7 +649,7 @@ function Pipeline() {
             transition={{ delay: reduced ? 0 : 0.5 + i * 0.18, duration: 0.4 }}
           >
             <text
-              x={110 + i * 220}
+              x={80 + i * 220}
               y="120"
               textAnchor="middle"
               fontSize="12"
@@ -652,7 +659,7 @@ function Pipeline() {
               {node.label}
             </text>
             <text
-              x={110 + i * 220}
+              x={80 + i * 220}
               y="136"
               textAnchor="middle"
               fontSize="9.5"
@@ -871,7 +878,6 @@ function Vendors() {
 }
 
 /* ------------------------------ Waitlist ------------------------------ */
-
 function Waitlist() {
   const [submitted, setSubmitted] = useState(false);
   const [sdk, setSdk] = useState<string[]>([]);
@@ -879,100 +885,229 @@ function Waitlist() {
   const sdkTags = ["OpenAI", "Anthropic", "Google", "Mistral", "Groq", "Else"];
 
   function toggleSdk(tag: string) {
-    setSdk((cur) => (cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag]));
+    setSdk((cur) =>
+      cur.includes(tag)
+        ? cur.filter((t) => t !== tag)
+        : [...cur, tag]
+    );
   }
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitted(true);
   }
 
   return (
-    <FadeInSection id="waitlist" className="mx-auto max-w-6xl px-6 py-24">
-      <div className="relative overflow-hidden rounded-[2rem] bg-zinc-950 px-6 py-20 text-center sm:px-16">
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="animate-glow absolute -top-32 left-1/2 h-72 w-[640px] -translate-x-1/2 rounded-full bg-green-500/20 blur-3xl" />
-          <div className="animate-orb-slow absolute -bottom-24 -right-16 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+    <FadeInSection>
+      <div className="relative mx-auto max-w-5xl">
+
+        {/* Soft glow extending outside the section */}
+        <div
+          className="pointer-events-none absolute -inset-12 -z-10 rounded-[60px] blur-3xl"
+          style={{
+            background: `
+              radial-gradient(
+                ellipse at 50% 20%,
+                rgba(34, 197, 94, 0.14),
+                transparent 55%
+              ),
+              radial-gradient(
+                ellipse at 85% 100%,
+                rgba(99, 102, 241, 0.10),
+                transparent 45%
+              )
+            `,
+          }}
+        />
+
+        {/* Main fading background */}
+        <div
+          className="relative overflow-hidden px-8 py-20 sm:px-12"
+          style={{
+            background: `
+              radial-gradient(
+                circle at 50% 0%,
+                rgba(34, 197, 94, 0.14),
+                transparent 55%
+              ),
+              radial-gradient(
+                circle at 90% 100%,
+                rgba(99, 102, 241, 0.09),
+                transparent 45%
+              ),
+              rgba(244, 244, 245, 0.72)
+            `,
+            maskImage:
+              "radial-gradient(ellipse 75% 80% at 50% 50%, black 52%, transparent 100%)",
+            WebkitMaskImage:
+              "radial-gradient(ellipse 75% 80% at 50% 50%, black 52%, transparent 100%)",
+          }}
+        >
+
+          {/* Subtle dot pattern */}
           <div
-            className="absolute inset-0 opacity-20"
+            className="pointer-events-none absolute inset-0 opacity-20"
             style={{
               backgroundImage:
                 "radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.10) 1px, transparent 0)",
               backgroundSize: "26px 26px",
-              maskImage: "radial-gradient(ellipse 60% 60% at 50% 0%, black, transparent)",
-              WebkitMaskImage: "radial-gradient(ellipse 60% 60% at 50% 0%, black, transparent)",
+              maskImage:
+                "radial-gradient(ellipse 60% 60% at 50% 0%, black, transparent)",
+              WebkitMaskImage:
+                "radial-gradient(ellipse 60% 60% at 50% 0%, black, transparent)",
             }}
           />
-        </div>
 
-        {submitted ? (
-          <SubmittedState />
-        ) : (
-          <>
-            <SectionLabel light>Early access</SectionLabel>
-            <h2 className="mx-auto mt-3 max-w-xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-              Never read a changelog by hand again.
-            </h2>
-            <p className="mx-auto mt-4 max-w-md text-zinc-400">
-              Join the waitlist. Small teams go first, and the SDKs you select
-              below get prioritized next.
-            </p>
+          {/* Content */}
+          <div className="relative z-10 text-center">
 
-            <form onSubmit={handleSubmit} className="mx-auto mt-10 max-w-md space-y-3 text-left">
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <input
-                  type="email"
-                  required
-                  placeholder="you@company.com"
-                  className="w-full rounded-xl border border-zinc-700 bg-white/5 px-4 py-3 text-sm text-white placeholder-zinc-500 backdrop-blur transition-colors focus:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-500/40"
-                />
-                <motion.button
-                  type="submit"
-                  whileHover={{ scale: 1.03, y: -1 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="w-full whitespace-nowrap rounded-xl bg-green-500 px-6 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-green-500/20 transition-colors hover:bg-green-400 sm:w-auto"
+            {submitted ? (
+              <SubmittedState />
+            ) : (
+              <>
+                {/* Label */}
+                <SectionLabel light>
+                  Early access
+                </SectionLabel>
+
+                {/* Heading */}
+                <h2 className="mx-auto mt-3 max-w-xl text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl">
+                  Never read a changelog by hand again.
+                </h2>
+
+                {/* Description */}
+                <p className="mx-auto mt-4 max-w-md text-zinc-600">
+                  Join the waitlist. Small teams go first, and the SDKs you
+                  select below get prioritized next.
+                </p>
+
+                {/* Form */}
+                <form
+                  onSubmit={handleSubmit}
+                  className="mx-auto mt-10 max-w-md space-y-3 text-left"
                 >
-                  Request access
-                </motion.button>
-              </div>
+                  {/* Email + Button */}
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <input
+                      type="email"
+                      required
+                      placeholder="you@company.com"
+                      className="
+                        w-full
+                        rounded-xl
+                        border
+                        border-zinc-700/70
+                        bg-white/60
+                        px-4
+                        py-3
+                        text-sm
+                        text-zinc-900
+                        placeholder-zinc-500
+                        backdrop-blur
+                        transition-all
+                        focus:border-green-500
+                        focus:bg-white/80
+                        focus:outline-none
+                        focus:ring-2
+                        focus:ring-green-500/30
+                      "
+                    />
 
-              {sdk.length > 0 && (
-                <motion.p
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  className="text-xs font-medium text-green-400"
-                >
-                  Picking it up — you&apos;ll get priority for: {sdk.join(", ")}
-                </motion.p>
-              )}
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                {sdkTags.map((tag) => {
-                  const on = sdk.includes(tag);
-                  return (
                     <motion.button
-                      key={tag}
-                      type="button"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => toggleSdk(tag)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${on
-                        ? "bg-green-500 text-zinc-950"
-                        : "bg-white/5 text-zinc-400 hover:bg-white/10"
-                        }`}
+                      type="submit"
+                      whileHover={{
+                        scale: 1.03,
+                        y: -1,
+                      }}
+                      whileTap={{
+                        scale: 0.97,
+                      }}
+                      className="
+                        w-full
+                        whitespace-nowrap
+                        rounded-xl
+                        bg-green-500
+                        px-6
+                        py-3
+                        text-sm
+                        font-semibold
+                        text-zinc-950
+                        shadow-lg
+                        shadow-green-500/20
+                        transition-colors
+                        hover:bg-green-400
+                        sm:w-auto
+                      "
                     >
-                      {tag}
+                      Request access
                     </motion.button>
-                  );
-                })}
-              </div>
-            </form>
+                  </div>
 
-            <p className="mt-6 text-xs text-zinc-500">
-              No spam. Unsubscribe anytime. By signing up you agree to our terms.
-            </p>
-          </>
-        )}
+                  {/* Selected SDK message */}
+                  {sdk.length > 0 && (
+                    <motion.p
+                      initial={{
+                        opacity: 0,
+                        height: 0,
+                      }}
+                      animate={{
+                        opacity: 1,
+                        height: "auto",
+                      }}
+                      className="text-xs font-medium text-zinc-700"
+                    >
+                      Picking it up — you&apos;ll get priority for:{" "}
+                      {sdk.join(", ")}
+                    </motion.p>
+                  )}
+
+                  {/* SDK selection */}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {sdkTags.map((tag) => {
+                      const on = sdk.includes(tag);
+
+                      return (
+                        <motion.button
+                          key={tag}
+                          type="button"
+                          whileHover={{
+                            scale: 1.05,
+                          }}
+                          whileTap={{
+                            scale: 0.95,
+                          }}
+                          onClick={() => toggleSdk(tag)}
+                          className={`
+                            rounded-full
+                            px-3
+                            py-1.5
+                            text-xs
+                            font-medium
+                            border 
+                            border-zinc-300
+                            transition-all
+                            ${on
+                              ? "bg-green-500 text-zinc-950 shadow-sm shadow-green-500/20"
+                              : "bg-white/50 text-zinc-500 hover:bg-white/80"
+                            }
+                          `}
+                        >
+                          {tag}
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                </form>
+
+                {/* Disclaimer */}
+                <p className="mt-6 text-xs text-zinc-500">
+                  No spam. Unsubscribe anytime. By signing up you agree to our
+                  terms.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </FadeInSection>
   );
@@ -1012,10 +1147,10 @@ function SubmittedState() {
           />
         </motion.svg>
       </motion.div>
-      <h2 className="mt-6 text-3xl font-semibold tracking-tight text-white">
+      <h2 className="mt-6 text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl">
         You&apos;re in. Picket&apos;s on the case.
       </h2>
-      <p className="mx-auto mt-3 max-w-sm text-zinc-400">
+      <p className="mx-auto mt-3 max-w-sm text-zinc-600">
         We&apos;ll email you the moment your SDKs are supported. Meanwhile, keep
         shipping — and let Picket watch the changelogs.
       </p>
