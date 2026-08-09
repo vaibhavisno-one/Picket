@@ -72,7 +72,7 @@ function Nav() {
             href="#waitlist"
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-zinc-700"
+            className="rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-green-600"
           >
             Join waitlist
           </motion.a>
@@ -184,7 +184,7 @@ function Hero() {
             href="#waitlist"
             whileHover={{ scale: 1.02, y: -1 }}
             whileTap={{ scale: 0.98 }}
-            className="w-full rounded-xl bg-zinc-900 px-7 py-3 text-sm font-medium text-white shadow-lg shadow-zinc-900/10 transition-colors hover:bg-zinc-700 sm:w-auto"
+            className="w-full rounded-xl bg-green-500 px-7 py-3 text-sm font-medium text-white shadow-lg shadow-green-500/20 transition-colors hover:bg-green-600 sm:w-auto"
           >
             Join the waitlist
           </motion.a>
@@ -192,7 +192,7 @@ function Hero() {
             href="#showcase"
             whileHover={{ scale: 1.02, y: -1 }}
             whileTap={{ scale: 0.98 }}
-            className="w-full rounded-xl border border-zinc-300 bg-white px-7 py-3 text-sm font-medium text-zinc-800 transition-colors hover:border-zinc-400 hover:bg-zinc-50 sm:w-auto"
+            className="w-full rounded-xl border border-green-300 bg-white px-7 py-3 text-sm font-medium text-green-800 transition-colors hover:border-green-400 hover:bg-green-50 sm:w-auto"
           >
             See a real fix
           </motion.a>
