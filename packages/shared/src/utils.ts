@@ -1,13 +1,11 @@
 import { z } from "zod";
+import type { VendorName, DeliveryMode, BreakingChangeClassification } from "./types.js";
 
 export const vendorNameSchema = z.enum(["openai", "anthropic", "google-gemini"]);
-export type VendorName = z.infer<typeof vendorNameSchema>;
 
 export const deliveryModeSchema = z.enum(["notify-only", "auto-pr"]);
-export type DeliveryMode = z.infer<typeof deliveryModeSchema>;
 
 export const breakingChangeClassificationSchema = z.enum(["breaking", "non-breaking", "unsure"]);
-export type BreakingChangeClassification = z.infer<typeof breakingChangeClassificationSchema>;
 
 export function createGitHubAppId(installationId: number): string {
   return `picket-${installationId}`;

@@ -1,4 +1,4 @@
-import { createProbot } from "probot";
+import { Probot, run, type ApplicationFunctionOptions } from "probot";
 import { config } from "dotenv";
 import { logger } from "./utils/logger.js";
 import { installationHandler } from "./handlers/installation.js";
@@ -7,17 +7,15 @@ import { healthCheckHandler } from "./handlers/health.js";
 
 config();
 
-const probot = createProbot({
-  overrides: {
-    appId: process.env.GITHUB_APP_ID ? parseInt(process.env.GITHUB_APP_ID, 10) : undefined,
-    privateKey: process.env.GITHUB_APP_PRIVATE_KEY,
-    secret: process.env.GITHUB_APP_WEBHOOK_SECRET,
-    logLevel: (process.env.LOG_LEVEL as "trace" | "debug" | "info" | "warn" | "error" | "fatal") || "info",
-    port: parseInt(process.env.PORT || "3000", 10),
-  },
-});
+const env = {
+  ...process.env,
+  APP_ID: process.env.APP_ID || process.env.GITHUB_APP_ID,
+  PRIVATE_KEY: process.env.PRIVATE_KEY || process.env.GITHUB_APP_PRIVATE_KEY,
+  WEBHOOK_SECRET: process.env.WEBHOOK_SECRET || process.env.GITHUB_APP_WEBHOOK_SECRET,
+  WEBHOOK_PATH: process.env.WEBHOOK_PATH || "/api/github/webhooks",
+};
 
-probot.load(async (app, options) => {
+async function picketApp(app: Probot, options: ApplicationFunctionOptions) {
   app.log.info("Picket GitHub App starting...");
 
   // Get router for HTTP endpoints
@@ -26,7 +24,7 @@ probot.load(async (app, options) => {
     router.get("/health", healthCheckHandler);
     router.get("/healthz", healthCheckHandler);
   }
-
+  // Event listeners
   // Installation events
   app.on("installation.created", installationHandler.created);
   app.on("installation.deleted", installationHandler.deleted);
@@ -46,6 +44,13 @@ probot.load(async (app, options) => {
   });
 
   logger.info("Picket GitHub App loaded successfully");
-});
+}
 
-export default probot;
+if (require.main === module) {
+  run(picketApp, { env }).catch((error) => {
+    logger.error({ error }, "Failed to start Picket GitHub App");
+    process.exit(1);
+  });
+}
+
+export default picketApp;

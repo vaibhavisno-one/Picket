@@ -13,7 +13,7 @@
     "build:web": "npm run build --workspace=apps/web",
     "build:github-app": "npm run build --workspace=apps/github-app",
     "lint": "npm run lint --workspaces",
-    "test": "npm run test --workspaces",
+    "test": "npm run test --workspaces --if-present",
     "db:generate": "npm run db:generate --workspace=packages/db",
     "db:push": "npm run db:push --workspace=packages/db",
     "db:studio": "npm run db:studio --workspace=packages/db"

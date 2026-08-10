@@ -7,16 +7,14 @@ const installation_js_1 = require("./handlers/installation.js");
 const repository_js_1 = require("./handlers/repository.js");
 const health_js_1 = require("./handlers/health.js");
 (0, dotenv_1.config)();
-const probot = (0, probot_1.createProbot)({
-    overrides: {
-        appId: process.env.GITHUB_APP_ID ? parseInt(process.env.GITHUB_APP_ID, 10) : undefined,
-        privateKey: process.env.GITHUB_APP_PRIVATE_KEY,
-        secret: process.env.GITHUB_APP_WEBHOOK_SECRET,
-        logLevel: process.env.LOG_LEVEL || "info",
-        port: parseInt(process.env.PORT || "3000", 10),
-    },
-});
-probot.load(async (app, options) => {
+const env = {
+    ...process.env,
+    APP_ID: process.env.APP_ID || process.env.GITHUB_APP_ID,
+    PRIVATE_KEY: process.env.PRIVATE_KEY || process.env.GITHUB_APP_PRIVATE_KEY,
+    WEBHOOK_SECRET: process.env.WEBHOOK_SECRET || process.env.GITHUB_APP_WEBHOOK_SECRET,
+    WEBHOOK_PATH: process.env.WEBHOOK_PATH || "/api/github/webhooks",
+};
+async function picketApp(app, options) {
     app.log.info("Picket GitHub App starting...");
     // Get router for HTTP endpoints
     const router = options.getRouter?.();
@@ -24,6 +22,7 @@ probot.load(async (app, options) => {
         router.get("/health", health_js_1.healthCheckHandler);
         router.get("/healthz", health_js_1.healthCheckHandler);
     }
+    // Event listeners
     // Installation events
     app.on("installation.created", installation_js_1.installationHandler.created);
     app.on("installation.deleted", installation_js_1.installationHandler.deleted);
@@ -39,5 +38,11 @@ probot.load(async (app, options) => {
         logger_js_1.logger.error({ err }, "Probot app error");
     });
     logger_js_1.logger.info("Picket GitHub App loaded successfully");
-});
-exports.default = probot;
+}
+if (require.main === module) {
+    (0, probot_1.run)(picketApp, { env }).catch((error) => {
+        logger_js_1.logger.error({ error }, "Failed to start Picket GitHub App");
+        process.exit(1);
+    });
+}
+exports.default = picketApp;

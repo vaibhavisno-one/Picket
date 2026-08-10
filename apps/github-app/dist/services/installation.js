@@ -3,10 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.InstallationService = void 0;
 const logger_js_1 = require("../utils/logger.js");
 const db_1 = require("@picket/db");
+const repository_js_1 = require("./repository.js");
 function toInstallationId(id) {
     return String(id);
 }
 class InstallationService {
+    repositoryService = new repository_js_1.RepositoryService();
     async handleInstallationCreated(context) {
         const { installation } = context.payload;
         const installationId = toInstallationId(installation.id);
@@ -16,7 +18,7 @@ class InstallationService {
             account_type: installation.account.type,
         });
         // Store installation in database
-        await db_1.db.installation.upsert({
+        const installationRecord = await db_1.db.installation.upsert({
             where: { githubInstallationId: installationId },
             create: {
                 githubInstallationId: installationId,
@@ -42,15 +44,16 @@ class InstallationService {
         });
         // Create default settings for new installation
         await db_1.db.installationSettings.upsert({
-            where: { installationId: installationId },
+            where: { installationId: installationRecord.id },
             create: {
-                installationId: installationId,
+                installationId: installationRecord.id,
                 mode: "notify-only",
                 autoPrEnabled: false,
                 vendors: ["openai", "anthropic", "google-gemini"],
             },
             update: {},
         });
+        await this.repositoryService.syncInstallationRepositories(context, installationRecord.id);
         log.info("Installation stored in database");
     }
     async handleInstallationDeleted(context) {

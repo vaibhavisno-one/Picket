@@ -1,12 +1,15 @@
 import { Context } from "probot";
 import { logger } from "../utils/logger.js";
 import { db } from "@picket/db";
+import { RepositoryService } from "./repository.js";
 
 function toInstallationId(id: number | string): string {
   return String(id);
 }
 
 export class InstallationService {
+  private repositoryService = new RepositoryService();
+
   async handleInstallationCreated(context: Context<"installation.created">) {
     const { installation } = context.payload;
     const installationId = toInstallationId(installation.id);
@@ -18,7 +21,7 @@ export class InstallationService {
     });
 
     // Store installation in database
-    await db.installation.upsert({
+    const installationRecord = await db.installation.upsert({
       where: { githubInstallationId: installationId },
       create: {
         githubInstallationId: installationId,
@@ -45,15 +48,17 @@ export class InstallationService {
 
     // Create default settings for new installation
     await db.installationSettings.upsert({
-      where: { installationId: installationId },
+      where: { installationId: installationRecord.id },
       create: {
-        installationId: installationId,
+        installationId: installationRecord.id,
         mode: "notify-only",
         autoPrEnabled: false,
         vendors: ["openai", "anthropic", "google-gemini"],
       },
       update: {},
     });
+
+    await this.repositoryService.syncInstallationRepositories(context, installationRecord.id);
 
     log.info("Installation stored in database");
   }
