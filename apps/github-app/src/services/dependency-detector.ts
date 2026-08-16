@@ -4,6 +4,10 @@ import { logger } from "../utils/logger.js";
 import { VendorName } from "@picket/shared";
 import { Octokit } from "@octokit/rest";
 import * as yaml from "yaml";
+import { CodeLocationTracker, CodeLocationResult } from "./code-location-tracker.js";
+import * as os from "os";
+import * as fs from "fs";
+import * as path from "path";
 
 const MANIFEST_FILENAMES = new Set([
   "package.json",
@@ -270,14 +274,104 @@ export class DependencyDetector {
     });
   }
 
-  private async scanImports(owner: string, repo: string, branch: string, repositoryId: string): Promise<DetectedVendor[]> {
-    // Fallback: scan for imports in source files
-    // This would require fetching more files from GitHub
-    // For now, return empty - full implementation in Phase 3
-    return [];
+  private async findSourceFilePaths(owner: string, repo: string, branch: string): Promise<string[]> {
+    try {
+      const response = await this.octokit.rest.git.getTree({
+        owner,
+        repo,
+        tree_sha: branch,
+        recursive: "1",
+      });
+
+      return response.data.tree
+        .filter((entry) => entry.type === "blob" && entry.path && this.isSourceFilePath(entry.path))
+        .map((entry) => entry.path as string);
+    } catch (error: any) {
+      logger.warn({ owner, repo, branch, error: error.message }, "Failed to list repository tree for source files");
+      return [];
+    }
   }
 
-  private async scanAndStoreCodeLocations(
+  private isSourceFilePath(filePath: string): boolean {
+    const segments = filePath.split("/");
+    const filename = segments[segments.length - 1];
+    const ext = filename.split(".").pop()?.toLowerCase();
+
+    const isSourceExt = ext === "ts" || ext === "tsx" || ext === "js" || ext === "jsx" || ext === "py";
+    const hasIgnoredSegment = segments.some((segment) => 
+      IGNORED_PATH_SEGMENTS.has(segment) || segment === ".venv" || segment === "__pycache__"
+    );
+
+    return isSourceExt && !hasIgnoredSegment;
+  }
+
+  private async fetchFileContent(owner: string, repo: string, filePath: string, branch: string): Promise<string | null> {
+    try {
+      const response = await this.octokit.rest.repos.getContent({
+        owner,
+        repo,
+        path: filePath,
+        ref: branch,
+      });
+
+      if ("content" in response.data && response.data.content) {
+        return Buffer.from(response.data.content, "base64").toString("utf-8");
+      }
+    } catch (error: any) {
+      if (error.status !== 404) {
+        logger.warn({ filePath, error: error.message }, "Failed to fetch file content");
+      }
+    }
+    return null;
+  }
+
+  private async scanImports(owner: string, repo: string, branch: string, repositoryId: string): Promise<DetectedVendor[]> {
+    const log = logger.child({ repositoryId, owner, repo, method: "scanImports" });
+    const paths = await this.findSourceFilePaths(owner, repo, branch);
+    const vendorsSet = new Set<VendorName>();
+
+    for (const filePath of paths) {
+      const content = await this.fetchFileContent(owner, repo, filePath, branch);
+      if (!content) continue;
+
+      const ext = filePath.split(".").pop()?.toLowerCase();
+      let locations: CodeLocationResult[] = [];
+
+      if (ext === "py") {
+        const tempDir = os.tmpdir();
+        const tempPath = path.join(tempDir, `picket_${Date.now()}_${path.basename(filePath)}`);
+        try {
+          fs.writeFileSync(tempPath, content);
+          locations = await CodeLocationTracker.scanPython(tempPath);
+        } catch (e) {
+          log.warn({ filePath, error: e }, "Failed Python scan in scanImports");
+        } finally {
+          if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+        }
+      } else {
+        locations = CodeLocationTracker.scanJS(filePath, content);
+      }
+
+      for (const loc of locations) {
+        vendorsSet.add(loc.vendor as VendorName);
+      }
+    }
+
+    const detected: DetectedVendor[] = [];
+    for (const vendorName of vendorsSet) {
+      const vendorConfig = VendorRegistry.getByName(vendorName);
+      if (vendorConfig) {
+        detected.push({
+          vendor: vendorName,
+          packageName: vendorConfig.packageNames[0] || vendorName,
+          version: "unknown",
+        });
+      }
+    }
+    return detected;
+  }
+
+  public async scanAndStoreCodeLocations(
     repositoryId: string,
     vendor: VendorName,
     sdkVersion: string,
@@ -285,7 +379,77 @@ export class DependencyDetector {
     repo: string,
     branch: string
   ): Promise<void> {
-    // This is the Phase 3 self-analyzing mode - will be implemented there
-    logger.debug({ repositoryId, vendor, sdkVersion }, "Code location scanning (Phase 3)");
+    const log = logger.child({ repositoryId, vendor, sdkVersion });
+    log.info("Starting code location scan for repository");
+
+    try {
+      const dbVendor = await db.vendor.findUnique({ where: { name: vendor } });
+      if (!dbVendor) {
+        log.error("Vendor not found in database; cannot store code locations");
+        return;
+      }
+
+      const paths = await this.findSourceFilePaths(owner, repo, branch);
+      const allLocations: (CodeLocationResult & { filePath: string })[] = [];
+
+      for (const filePath of paths) {
+        const content = await this.fetchFileContent(owner, repo, filePath, branch);
+        if (!content) continue;
+
+        const ext = filePath.split(".").pop()?.toLowerCase();
+        let locations: CodeLocationResult[] = [];
+
+        if (ext === "py") {
+          const tempDir = os.tmpdir();
+          const tempPath = path.join(tempDir, `picket_${Date.now()}_${path.basename(filePath)}`);
+          try {
+            fs.writeFileSync(tempPath, content);
+            locations = await CodeLocationTracker.scanPython(tempPath);
+          } catch (e) {
+            log.warn({ filePath, error: e }, "Failed Python scan in scanAndStoreCodeLocations");
+          } finally {
+            if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+          }
+        } else {
+          locations = CodeLocationTracker.scanJS(filePath, content);
+        }
+
+        for (const loc of locations) {
+          if (loc.vendor === vendor) {
+            allLocations.push({ ...loc, filePath });
+          }
+        }
+      }
+
+      await db.$transaction(async (tx: any) => {
+        await tx.codeLocation.deleteMany({
+          where: {
+            repositoryId,
+            vendorId: dbVendor.id,
+          },
+        });
+
+        for (const loc of allLocations) {
+          await tx.codeLocation.create({
+            data: {
+              repositoryId,
+              vendorId: dbVendor.id,
+              sdkVersion,
+              filePath: loc.filePath,
+              startLine: loc.startLine,
+              endLine: loc.endLine,
+              symbolPath: loc.symbolPath,
+              callSignature: loc.callSignature,
+              surroundingContext: loc.surroundingContext,
+            },
+          });
+        }
+      });
+
+      log.info({ count: allLocations.length }, "Stored code locations successfully");
+    } catch (error) {
+      log.error({ error }, "Failed to scan and store code locations");
+      throw error;
+    }
   }
 }

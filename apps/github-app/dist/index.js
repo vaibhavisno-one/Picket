@@ -6,6 +6,7 @@ const logger_js_1 = require("./utils/logger.js");
 const installation_js_1 = require("./handlers/installation.js");
 const repository_js_1 = require("./handlers/repository.js");
 const health_js_1 = require("./handlers/health.js");
+const code_location_js_1 = require("./handlers/code-location.js");
 (0, dotenv_1.config)();
 const env = {
     ...process.env,
@@ -21,6 +22,7 @@ async function picketApp(app, options) {
     if (router) {
         router.get("/health", health_js_1.healthCheckHandler);
         router.get("/healthz", health_js_1.healthCheckHandler);
+        router.get("/repositories/:repositoryId/code-locations", code_location_js_1.queryCodeLocationsHandler);
     }
     // Event listeners
     // Installation events

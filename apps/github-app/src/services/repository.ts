@@ -1,6 +1,11 @@
 import { Context } from "probot";
 import { logger } from "../utils/logger.js";
 import { db } from "@picket/db";
+import { DependencyDetector } from "./dependency-detector.js";
+import { CodeLocationTracker } from "./code-location-tracker.js";
+import * as os from "os";
+import * as fs from "fs";
+import * as path from "path";
 
 type WebhookRepository = {
   id: number | string;
@@ -109,12 +114,206 @@ export class RepositoryService {
       return;
     }
 
-    // Trigger self-analyzing mode: re-scan repository for code locations
-    // This will be implemented in Phase 3
-    logger.debug(
-      { repository: repository.full_name, installation_id: toInstallationId(installation.id) },
-      "Push received - self-analyzing mode trigger (Phase 3)"
-    );
+    const githubInstallationId = String(installation.id);
+    const installationRecord = await this.getInstallationRecord(githubInstallationId);
+    if (!installationRecord) {
+      logger.warn({ repository: repository.full_name }, "Installation not found in database for push event");
+      return;
+    }
+
+    const dbRepo = await db.repository.findUnique({
+      where: {
+        installationId_githubRepoId: {
+          installationId: installationRecord.id,
+          githubRepoId: String(repository.id),
+        },
+      },
+    });
+
+    if (!dbRepo) {
+      logger.warn({ repository: repository.full_name }, "Repository not found in database for push event");
+      return;
+    }
+
+    const log = logger.child({
+      event: "push",
+      repository: repository.full_name,
+      branch: dbRepo.defaultBranch,
+    });
+
+    const [owner, name] = repository.full_name.split("/");
+    const beforeSha = context.payload.before;
+    const afterSha = context.payload.after;
+
+    const isNewBranch = beforeSha === "0000000000000000000000000000000000000000";
+    let addedFiles: string[] = [];
+    let modifiedFiles: string[] = [];
+    let removedFiles: string[] = [];
+
+    if (!isNewBranch) {
+      try {
+        const compare = await context.octokit.repos.compareCommits({
+          owner,
+          repo: name,
+          base: beforeSha,
+          head: afterSha,
+        });
+
+        if (compare.data.files) {
+          for (const file of compare.data.files) {
+            if (file.status === "removed") {
+              removedFiles.push(file.filename);
+            } else if (file.status === "added") {
+              addedFiles.push(file.filename);
+            } else if (file.status === "modified" || file.status === "renamed") {
+              modifiedFiles.push(file.filename);
+              if (file.status === "renamed" && file.previous_filename) {
+                removedFiles.push(file.previous_filename);
+              }
+            }
+          }
+        }
+      } catch (err: any) {
+        log.warn({ err: err.message }, "Failed to compare commits, falling back to commits array");
+        for (const commit of context.payload.commits || []) {
+          for (const file of commit.added || []) addedFiles.push(file);
+          for (const file of commit.modified || []) modifiedFiles.push(file);
+          for (const file of commit.removed || []) removedFiles.push(file);
+        }
+      }
+    } else {
+      for (const commit of context.payload.commits || []) {
+        for (const file of commit.added || []) addedFiles.push(file);
+        for (const file of commit.modified || []) modifiedFiles.push(file);
+      }
+    }
+
+    addedFiles = Array.from(new Set(addedFiles));
+    modifiedFiles = Array.from(new Set(modifiedFiles));
+    removedFiles = Array.from(new Set(removedFiles));
+
+    const manifestFilenames = new Set([
+      "package.json",
+      "package-lock.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "requirements.txt",
+      "pyproject.toml",
+      "poetry.lock",
+    ]);
+
+    const hasManifestChange = [...addedFiles, ...modifiedFiles].some((file) => {
+      const filename = file.split("/").pop() || "";
+      return manifestFilenames.has(filename);
+    });
+
+    const detector = new DependencyDetector(context.octokit as any);
+
+    if (hasManifestChange) {
+      log.info("Manifest change detected. Triggering full scan and dependency update");
+      await detector.detectAndStore(dbRepo.id, installationRecord.id, owner, name, dbRepo.defaultBranch);
+      return;
+    }
+
+    const isSourceFile = (filePath: string) => {
+      const segments = filePath.split("/");
+      const filename = segments[segments.length - 1];
+      const ext = filename.split(".").pop()?.toLowerCase();
+      const isSourceExt = ext === "ts" || ext === "tsx" || ext === "js" || ext === "jsx" || ext === "py";
+      const hasIgnoredSegment = segments.some((segment) => 
+        ["node_modules", ".git", "dist", "build", ".next", "coverage", ".venv", "__pycache__"].includes(segment)
+      );
+      return isSourceExt && !hasIgnoredSegment;
+    };
+
+    const targetRemoved = removedFiles.filter(isSourceFile);
+    const targetModified = modifiedFiles.filter(isSourceFile);
+    const targetAdded = addedFiles.filter(isSourceFile);
+
+    if (targetRemoved.length === 0 && targetModified.length === 0 && targetAdded.length === 0) {
+      log.debug("No code location source files modified in push");
+      return;
+    }
+
+    log.info({
+      added: targetAdded.length,
+      modified: targetModified.length,
+      removed: targetRemoved.length,
+    }, "Starting incremental scan for push event");
+
+    const repoVendors = await db.repositoryVendor.findMany({
+      where: { repositoryId: dbRepo.id },
+      include: { vendor: true },
+    });
+
+    const activeVendorsMap: Record<string, { vendorId: string; version: string }> = {};
+    for (const rv of repoVendors) {
+      activeVendorsMap[rv.vendor.name] = { vendorId: rv.vendor.id, version: rv.version };
+    }
+
+    const filesToClear = [...targetRemoved, ...targetModified];
+    if (filesToClear.length > 0) {
+      await db.codeLocation.deleteMany({
+        where: {
+          repositoryId: dbRepo.id,
+          filePath: { in: filesToClear },
+        },
+      });
+    }
+
+    const filesToScan = [...targetAdded, ...targetModified];
+    for (const filePath of filesToScan) {
+      try {
+        const response = await context.octokit.repos.getContent({
+          owner,
+          repo: name,
+          path: filePath,
+          ref: dbRepo.defaultBranch,
+        });
+
+        if ("content" in response.data && response.data.content) {
+          const content = Buffer.from(response.data.content, "base64").toString("utf-8");
+          const ext = filePath.split(".").pop()?.toLowerCase();
+          let locations: any[] = [];
+
+          if (ext === "py") {
+            const tempDir = os.tmpdir();
+            const tempPath = path.join(tempDir, `picket_${Date.now()}_${path.basename(filePath)}`);
+            try {
+              fs.writeFileSync(tempPath, content);
+              locations = await CodeLocationTracker.scanPython(tempPath);
+            } finally {
+              if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+            }
+          } else {
+            locations = CodeLocationTracker.scanJS(filePath, content);
+          }
+
+          for (const loc of locations) {
+            const vendorInfo = activeVendorsMap[loc.vendor];
+            if (vendorInfo) {
+              await db.codeLocation.create({
+                data: {
+                  repositoryId: dbRepo.id,
+                  vendorId: vendorInfo.vendorId,
+                  sdkVersion: vendorInfo.version,
+                  filePath,
+                  startLine: loc.startLine,
+                  endLine: loc.endLine,
+                  symbolPath: loc.symbolPath,
+                  callSignature: loc.callSignature,
+                  surroundingContext: loc.surroundingContext,
+                },
+              });
+            }
+          }
+        }
+      } catch (err: any) {
+        log.warn({ filePath, err: err.message }, "Failed to perform incremental scan for file");
+      }
+    }
+
+    log.info("Incremental code location scan complete");
   }
 
   private async getInstallationRecord(githubInstallationId: string) {

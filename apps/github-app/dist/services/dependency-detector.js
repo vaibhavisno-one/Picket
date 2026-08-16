@@ -38,6 +38,10 @@ const db_1 = require("@picket/db");
 const vendor_registry_js_1 = require("./vendor-registry.js");
 const logger_js_1 = require("../utils/logger.js");
 const yaml = __importStar(require("yaml"));
+const code_location_tracker_js_1 = require("./code-location-tracker.js");
+const os = __importStar(require("os"));
+const fs = __importStar(require("fs"));
+const path = __importStar(require("path"));
 const MANIFEST_FILENAMES = new Set([
     "package.json",
     "package-lock.json",
@@ -267,15 +271,165 @@ class DependencyDetector {
             },
         });
     }
+    async findSourceFilePaths(owner, repo, branch) {
+        try {
+            const response = await this.octokit.rest.git.getTree({
+                owner,
+                repo,
+                tree_sha: branch,
+                recursive: "1",
+            });
+            return response.data.tree
+                .filter((entry) => entry.type === "blob" && entry.path && this.isSourceFilePath(entry.path))
+                .map((entry) => entry.path);
+        }
+        catch (error) {
+            logger_js_1.logger.warn({ owner, repo, branch, error: error.message }, "Failed to list repository tree for source files");
+            return [];
+        }
+    }
+    isSourceFilePath(filePath) {
+        const segments = filePath.split("/");
+        const filename = segments[segments.length - 1];
+        const ext = filename.split(".").pop()?.toLowerCase();
+        const isSourceExt = ext === "ts" || ext === "tsx" || ext === "js" || ext === "jsx" || ext === "py";
+        const hasIgnoredSegment = segments.some((segment) => IGNORED_PATH_SEGMENTS.has(segment) || segment === ".venv" || segment === "__pycache__");
+        return isSourceExt && !hasIgnoredSegment;
+    }
+    async fetchFileContent(owner, repo, filePath, branch) {
+        try {
+            const response = await this.octokit.rest.repos.getContent({
+                owner,
+                repo,
+                path: filePath,
+                ref: branch,
+            });
+            if ("content" in response.data && response.data.content) {
+                return Buffer.from(response.data.content, "base64").toString("utf-8");
+            }
+        }
+        catch (error) {
+            if (error.status !== 404) {
+                logger_js_1.logger.warn({ filePath, error: error.message }, "Failed to fetch file content");
+            }
+        }
+        return null;
+    }
     async scanImports(owner, repo, branch, repositoryId) {
-        // Fallback: scan for imports in source files
-        // This would require fetching more files from GitHub
-        // For now, return empty - full implementation in Phase 3
-        return [];
+        const log = logger_js_1.logger.child({ repositoryId, owner, repo, method: "scanImports" });
+        const paths = await this.findSourceFilePaths(owner, repo, branch);
+        const vendorsSet = new Set();
+        for (const filePath of paths) {
+            const content = await this.fetchFileContent(owner, repo, filePath, branch);
+            if (!content)
+                continue;
+            const ext = filePath.split(".").pop()?.toLowerCase();
+            let locations = [];
+            if (ext === "py") {
+                const tempDir = os.tmpdir();
+                const tempPath = path.join(tempDir, `picket_${Date.now()}_${path.basename(filePath)}`);
+                try {
+                    fs.writeFileSync(tempPath, content);
+                    locations = await code_location_tracker_js_1.CodeLocationTracker.scanPython(tempPath);
+                }
+                catch (e) {
+                    log.warn({ filePath, error: e }, "Failed Python scan in scanImports");
+                }
+                finally {
+                    if (fs.existsSync(tempPath))
+                        fs.unlinkSync(tempPath);
+                }
+            }
+            else {
+                locations = code_location_tracker_js_1.CodeLocationTracker.scanJS(filePath, content);
+            }
+            for (const loc of locations) {
+                vendorsSet.add(loc.vendor);
+            }
+        }
+        const detected = [];
+        for (const vendorName of vendorsSet) {
+            const vendorConfig = vendor_registry_js_1.VendorRegistry.getByName(vendorName);
+            if (vendorConfig) {
+                detected.push({
+                    vendor: vendorName,
+                    packageName: vendorConfig.packageNames[0] || vendorName,
+                    version: "unknown",
+                });
+            }
+        }
+        return detected;
     }
     async scanAndStoreCodeLocations(repositoryId, vendor, sdkVersion, owner, repo, branch) {
-        // This is the Phase 3 self-analyzing mode - will be implemented there
-        logger_js_1.logger.debug({ repositoryId, vendor, sdkVersion }, "Code location scanning (Phase 3)");
+        const log = logger_js_1.logger.child({ repositoryId, vendor, sdkVersion });
+        log.info("Starting code location scan for repository");
+        try {
+            const dbVendor = await db_1.db.vendor.findUnique({ where: { name: vendor } });
+            if (!dbVendor) {
+                log.error("Vendor not found in database; cannot store code locations");
+                return;
+            }
+            const paths = await this.findSourceFilePaths(owner, repo, branch);
+            const allLocations = [];
+            for (const filePath of paths) {
+                const content = await this.fetchFileContent(owner, repo, filePath, branch);
+                if (!content)
+                    continue;
+                const ext = filePath.split(".").pop()?.toLowerCase();
+                let locations = [];
+                if (ext === "py") {
+                    const tempDir = os.tmpdir();
+                    const tempPath = path.join(tempDir, `picket_${Date.now()}_${path.basename(filePath)}`);
+                    try {
+                        fs.writeFileSync(tempPath, content);
+                        locations = await code_location_tracker_js_1.CodeLocationTracker.scanPython(tempPath);
+                    }
+                    catch (e) {
+                        log.warn({ filePath, error: e }, "Failed Python scan in scanAndStoreCodeLocations");
+                    }
+                    finally {
+                        if (fs.existsSync(tempPath))
+                            fs.unlinkSync(tempPath);
+                    }
+                }
+                else {
+                    locations = code_location_tracker_js_1.CodeLocationTracker.scanJS(filePath, content);
+                }
+                for (const loc of locations) {
+                    if (loc.vendor === vendor) {
+                        allLocations.push({ ...loc, filePath });
+                    }
+                }
+            }
+            await db_1.db.$transaction(async (tx) => {
+                await tx.codeLocation.deleteMany({
+                    where: {
+                        repositoryId,
+                        vendorId: dbVendor.id,
+                    },
+                });
+                for (const loc of allLocations) {
+                    await tx.codeLocation.create({
+                        data: {
+                            repositoryId,
+                            vendorId: dbVendor.id,
+                            sdkVersion,
+                            filePath: loc.filePath,
+                            startLine: loc.startLine,
+                            endLine: loc.endLine,
+                            symbolPath: loc.symbolPath,
+                            callSignature: loc.callSignature,
+                            surroundingContext: loc.surroundingContext,
+                        },
+                    });
+                }
+            });
+            log.info({ count: allLocations.length }, "Stored code locations successfully");
+        }
+        catch (error) {
+            log.error({ error }, "Failed to scan and store code locations");
+            throw error;
+        }
     }
 }
 exports.DependencyDetector = DependencyDetector;

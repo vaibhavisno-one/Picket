@@ -11,6 +11,11 @@ const dbMock = vi.hoisted(() => ({
   repositoryVendor: {
     upsert: vi.fn(),
   },
+  codeLocation: {
+    deleteMany: vi.fn(),
+    create: vi.fn(),
+  },
+  $transaction: vi.fn().mockImplementation((callback) => callback(dbMock)),
 }));
 
 const loggerMock = vi.hoisted(() => ({

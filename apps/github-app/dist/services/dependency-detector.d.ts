@@ -27,7 +27,10 @@ export declare class DependencyDetector {
     private parsePythonManifest;
     private deduplicate;
     private storeRepositoryVendor;
+    private findSourceFilePaths;
+    private isSourceFilePath;
+    private fetchFileContent;
     private scanImports;
-    private scanAndStoreCodeLocations;
+    scanAndStoreCodeLocations(repositoryId: string, vendor: VendorName, sdkVersion: string, owner: string, repo: string, branch: string): Promise<void>;
 }
 //# sourceMappingURL=dependency-detector.d.ts.map
