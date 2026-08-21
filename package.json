@@ -9,10 +9,10 @@
   "scripts": {
     "dev:web": "npm run dev --workspace=apps/web",
     "dev:github-app": "npm run dev --workspace=apps/github-app",
-    "build": "npm run build --workspaces",
+    "build": "npm run build --workspaces --if-present",
     "build:web": "npm run build --workspace=apps/web",
     "build:github-app": "npm run build --workspace=apps/github-app",
-    "lint": "npm run lint --workspaces",
+    "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "db:generate": "npm run db:generate --workspace=packages/db",
     "db:push": "npm run db:push --workspace=packages/db",

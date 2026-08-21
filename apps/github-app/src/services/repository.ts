@@ -40,7 +40,7 @@ function toRepoId(id: number | string): string {
 }
 
 export class RepositoryService {
-  async syncInstallationRepositories(context: Context<"installation.created">, installationId: string) {
+  async syncInstallationRepositories(context: Context<"installation.created">, installationId: string): Promise<WebhookRepository[]> {
     const { installation, repositories = [] } = context.payload;
     const githubInstallationId = toInstallationId(installation.id);
     const repositoriesToStore = await this.listInstallationRepositories(context, repositories);
@@ -56,6 +56,7 @@ export class RepositoryService {
     }
 
     log.info("Installation repositories synced");
+    return repositoriesToStore;
   }
 
   async handleRepositoriesAdded(context: Context<"installation_repositories.added">) {

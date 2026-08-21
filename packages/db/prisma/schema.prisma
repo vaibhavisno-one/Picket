@@ -131,6 +131,7 @@ model NotificationImpact {
   notificationId String
   repositoryId   String
   status         String             @default("pending")
+  metadata       Json?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   notification   VendorNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)

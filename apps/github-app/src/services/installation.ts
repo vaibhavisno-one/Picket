@@ -2,6 +2,9 @@ import { Context } from "probot";
 import { logger } from "../utils/logger.js";
 import { db } from "@picket/db";
 import { RepositoryService } from "./repository.js";
+import { DependencyDetector } from "./dependency-detector.js";
+import { VendorRegistry } from "./vendor-registry.js";
+import { Octokit } from "@octokit/rest";
 
 function toInstallationId(id: number | string): string {
   return String(id);
@@ -58,7 +61,29 @@ export class InstallationService {
       update: {},
     });
 
-    await this.repositoryService.syncInstallationRepositories(context, installationRecord.id);
+    const repositories = await this.repositoryService.syncInstallationRepositories(context, installationRecord.id);
+
+    await VendorRegistry.initialize();
+    const detector = new DependencyDetector(context.octokit as unknown as Octokit);
+
+    for (const repo of repositories) {
+      const dbRepo = await db.repository.findUnique({
+        where: {
+          installationId_githubRepoId: {
+            installationId: installationRecord.id,
+            githubRepoId: toInstallationId(repo.id),
+          },
+        },
+      });
+
+      if (!dbRepo) {
+        log.warn({ repository: repo.full_name }, "Repository not found after installation sync");
+        continue;
+      }
+
+      const [owner, name] = repo.full_name.split("/");
+      await detector.detectAndStore(dbRepo.id, installationRecord.id, owner, name, dbRepo.defaultBranch);
+    }
 
     log.info("Installation stored in database");
   }

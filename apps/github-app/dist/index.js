@@ -7,6 +7,8 @@ const installation_js_1 = require("./handlers/installation.js");
 const repository_js_1 = require("./handlers/repository.js");
 const health_js_1 = require("./handlers/health.js");
 const code_location_js_1 = require("./handlers/code-location.js");
+const vendor_webhook_js_1 = require("./handlers/vendor-webhook.js");
+const vendor_dashboard_js_1 = require("./handlers/vendor-dashboard.js");
 (0, dotenv_1.config)();
 const env = {
     ...process.env,
@@ -23,6 +25,11 @@ async function picketApp(app, options) {
         router.get("/health", health_js_1.healthCheckHandler);
         router.get("/healthz", health_js_1.healthCheckHandler);
         router.get("/repositories/:repositoryId/code-locations", code_location_js_1.queryCodeLocationsHandler);
+        router.post("/vendor/webhook", vendor_webhook_js_1.vendorWebhookHandler);
+        router.post("/admin/trigger", vendor_webhook_js_1.manualTriggerHandler);
+        router.get("/vendor/:vendor/dashboard", vendor_dashboard_js_1.vendorDashboardHandler);
+        router.get("/vendor/notification/:notificationId", vendor_dashboard_js_1.notificationDetailHandler);
+        router.get("/repositories/:repositoryId/impacts", vendor_dashboard_js_1.repositoryImpactsHandler);
     }
     // Event listeners
     // Installation events

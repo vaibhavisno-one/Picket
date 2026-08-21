@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
 import {
   motion,
@@ -90,9 +91,11 @@ function Logo() {
         transition={{ type: "spring", stiffness: 300 }}
         className="flex h-7 w-7 items-center justify-center"
       >
-        <img
+        <Image
           src="/logo.png"
           alt="Picket Logo"
+          width={28}
+          height={28}
           className="h-full w-full object-contain "
         />
       </motion.div>

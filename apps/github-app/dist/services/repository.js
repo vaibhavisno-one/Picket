@@ -61,6 +61,7 @@ class RepositoryService {
             await this.upsertRepository(installationId, repo);
         }
         log.info("Installation repositories synced");
+        return repositoriesToStore;
     }
     async handleRepositoriesAdded(context) {
         const { installation, repositories_added } = context.payload;

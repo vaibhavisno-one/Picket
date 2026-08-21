@@ -4,6 +4,8 @@ exports.InstallationService = void 0;
 const logger_js_1 = require("../utils/logger.js");
 const db_1 = require("@picket/db");
 const repository_js_1 = require("./repository.js");
+const dependency_detector_js_1 = require("./dependency-detector.js");
+const vendor_registry_js_1 = require("./vendor-registry.js");
 function toInstallationId(id) {
     return String(id);
 }
@@ -53,7 +55,25 @@ class InstallationService {
             },
             update: {},
         });
-        await this.repositoryService.syncInstallationRepositories(context, installationRecord.id);
+        const repositories = await this.repositoryService.syncInstallationRepositories(context, installationRecord.id);
+        await vendor_registry_js_1.VendorRegistry.initialize();
+        const detector = new dependency_detector_js_1.DependencyDetector(context.octokit);
+        for (const repo of repositories) {
+            const dbRepo = await db_1.db.repository.findUnique({
+                where: {
+                    installationId_githubRepoId: {
+                        installationId: installationRecord.id,
+                        githubRepoId: toInstallationId(repo.id),
+                    },
+                },
+            });
+            if (!dbRepo) {
+                log.warn({ repository: repo.full_name }, "Repository not found after installation sync");
+                continue;
+            }
+            const [owner, name] = repo.full_name.split("/");
+            await detector.detectAndStore(dbRepo.id, installationRecord.id, owner, name, dbRepo.defaultBranch);
+        }
         log.info("Installation stored in database");
     }
     async handleInstallationDeleted(context) {

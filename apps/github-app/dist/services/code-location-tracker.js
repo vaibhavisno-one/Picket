@@ -121,7 +121,7 @@ class CodeLocationTracker {
                     const constrExpr = newExpr?.getExpression();
                     if (!constrExpr)
                         continue;
-                    const { root, path: attrPath } = this.resolveExpressionChain(constrExpr);
+                    const { root } = this.resolveExpressionChain(constrExpr);
                     if (importsMap[root]) {
                         const impInfo = importsMap[root];
                         instancesMap[name] = {

@@ -71,10 +71,14 @@ describe("Query API Handler", () => {
     dbMock.vendor.findFirst.mockResolvedValue({ id: "openai-vendor-id", name: "openai" });
     dbMock.codeLocation.findMany.mockResolvedValue([
       {
+        vendor: { name: "openai" },
+        sdkVersion: "6.29.0",
         filePath: "src/service.ts",
         startLine: 10,
         endLine: 15,
         symbolPath: "OpenAI.chat.completions.create",
+        callSignature: { model: "gpt-4o" },
+        surroundingContext: "client.chat.completions.create({ model: \"gpt-4o\" })",
       },
     ]);
 
@@ -100,7 +104,11 @@ describe("Query API Handler", () => {
             filePath: "src/service.ts",
             startLine: 10,
             endLine: 15,
+            vendor: "openai",
+            sdkVersion: "6.29.0",
             symbolPath: "OpenAI.chat.completions.create",
+            callSignature: { model: "gpt-4o" },
+            surroundingContext: "client.chat.completions.create({ model: \"gpt-4o\" })",
           },
         ],
       })

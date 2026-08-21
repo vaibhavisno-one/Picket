@@ -4,7 +4,6 @@ exports.healthCheckHandler = healthCheckHandler;
 const probot_1 = require("probot");
 const logger_js_1 = require("../utils/logger.js");
 async function healthCheckHandler(req, res) {
-    const startTime = Date.now();
     const checks = {
         github_api: false,
         database: false,

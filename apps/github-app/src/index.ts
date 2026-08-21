@@ -5,6 +5,8 @@ import { installationHandler } from "./handlers/installation.js";
 import { repositoryHandler } from "./handlers/repository.js";
 import { healthCheckHandler } from "./handlers/health.js";
 import { queryCodeLocationsHandler } from "./handlers/code-location.js";
+import { vendorWebhookHandler, manualTriggerHandler } from "./handlers/vendor-webhook.js";
+import { vendorDashboardHandler, notificationDetailHandler, repositoryImpactsHandler } from "./handlers/vendor-dashboard.js";
 
 config();
 
@@ -25,6 +27,11 @@ async function picketApp(app: Probot, options: ApplicationFunctionOptions) {
     router.get("/health", healthCheckHandler);
     router.get("/healthz", healthCheckHandler);
     router.get("/repositories/:repositoryId/code-locations", queryCodeLocationsHandler);
+    router.post("/vendor/webhook", vendorWebhookHandler);
+    router.post("/admin/trigger", manualTriggerHandler);
+    router.get("/vendor/:vendor/dashboard", vendorDashboardHandler);
+    router.get("/vendor/notification/:notificationId", notificationDetailHandler);
+    router.get("/repositories/:repositoryId/impacts", repositoryImpactsHandler);
   }
   // Event listeners
   // Installation events

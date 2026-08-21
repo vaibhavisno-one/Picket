@@ -13,7 +13,6 @@ interface HealthResponse {
 }
 
 export async function healthCheckHandler(req: any, res: any) {
-  const startTime = Date.now();
   const checks = {
     github_api: false,
     database: false,

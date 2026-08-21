@@ -60,7 +60,11 @@ async function queryCodeLocationsHandler(req, res) {
             filePath: loc.filePath,
             startLine: loc.startLine,
             endLine: loc.endLine,
+            vendor: loc.vendor?.name,
+            sdkVersion: loc.sdkVersion,
             symbolPath: loc.symbolPath,
+            callSignature: loc.callSignature,
+            surroundingContext: loc.surroundingContext,
         }));
         return res.json({
             repositoryId,
