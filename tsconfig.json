@@ -12,11 +12,12 @@
     "declarationMap": true,
     "noEmit": true,
     "isolatedModules": true,
+    "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
       "@picket/shared/*": ["packages/shared/src/*"],
       "@picket/db/*": ["packages/db/src/*"]
     }
   },
-  "exclude": ["node_modules", "**/dist", "**/.next"]
+  "exclude": ["node_modules", "**/dist", "**/.next", "apps/web"]
 }
