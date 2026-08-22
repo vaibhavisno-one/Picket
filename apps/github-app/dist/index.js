@@ -9,6 +9,7 @@ const health_js_1 = require("./handlers/health.js");
 const code_location_js_1 = require("./handlers/code-location.js");
 const vendor_webhook_js_1 = require("./handlers/vendor-webhook.js");
 const vendor_dashboard_js_1 = require("./handlers/vendor-dashboard.js");
+const cron_js_1 = require("./handlers/cron.js");
 (0, dotenv_1.config)();
 const env = {
     ...process.env,
@@ -46,6 +47,8 @@ async function picketApp(app, options) {
     app.onError((err) => {
         logger_js_1.logger.error({ err }, "Probot app error");
     });
+    // Register cron jobs
+    (0, cron_js_1.registerCronJobs)();
     logger_js_1.logger.info("Picket GitHub App loaded successfully");
 }
 if (require.main === module) {

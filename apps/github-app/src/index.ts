@@ -7,6 +7,7 @@ import { healthCheckHandler } from "./handlers/health.js";
 import { queryCodeLocationsHandler } from "./handlers/code-location.js";
 import { vendorWebhookHandler, manualTriggerHandler } from "./handlers/vendor-webhook.js";
 import { vendorDashboardHandler, notificationDetailHandler, repositoryImpactsHandler } from "./handlers/vendor-dashboard.js";
+import { registerCronJobs } from "./handlers/cron.js";
 
 config();
 
@@ -51,6 +52,9 @@ async function picketApp(app: Probot, options: ApplicationFunctionOptions) {
   app.onError((err: Error) => {
     logger.error({ err }, "Probot app error");
   });
+
+  // Register cron jobs
+  registerCronJobs();
 
   logger.info("Picket GitHub App loaded successfully");
 }

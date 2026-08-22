@@ -13,6 +13,7 @@ async function main() {
       releaseSources: {
         github: { owner: "openai", repo: "openai-node" },
         npm: { packageName: "openai" },
+        pypi: { packageName: "openai" },
       },
     },
     {
@@ -23,6 +24,7 @@ async function main() {
       releaseSources: {
         github: { owner: "anthropics", repo: "anthropic-sdk-typescript" },
         npm: { packageName: "@anthropic-ai/sdk" },
+        pypi: { packageName: "anthropic" },
       },
     },
     {
@@ -33,6 +35,7 @@ async function main() {
       releaseSources: {
         github: { owner: "google", repo: "generative-ai-js" },
         npm: { packageName: "@google/generative-ai" },
+        pypi: { packageName: "google-generativeai" },
       },
     },
   ];
