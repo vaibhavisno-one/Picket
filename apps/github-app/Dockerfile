@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps
@@ -10,7 +10,7 @@ COPY apps/github-app/package.json ./apps/github-app/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/db/package.json ./packages/db/
 
-RUN npm ci --workspaces --include-workspace-root
+RUN npm ci --workspaces
 
 # Generate Prisma Client
 COPY packages/db/prisma ./packages/db/prisma
