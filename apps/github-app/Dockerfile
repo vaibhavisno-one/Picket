@@ -20,6 +20,8 @@ RUN npm run db:generate --workspace=packages/db
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps ./apps
+COPY --from=deps /app/packages ./packages
 COPY . .
 
 # Build the github-app (shared is type-only, resolved from source)
