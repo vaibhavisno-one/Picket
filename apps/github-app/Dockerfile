@@ -22,6 +22,10 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
+# Build the shared package first (so it's available for github-app)
+RUN npm run build --workspace=packages/shared
+
+# Build the github-app
 RUN npm run build --workspace=apps/github-app
 
 # Production image, copy all the files and run
