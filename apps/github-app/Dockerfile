@@ -10,7 +10,7 @@ COPY apps/github-app/package.json ./apps/github-app/
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/db/package.json ./packages/db/
 
-RUN npm ci --workspaces
+RUN npm ci
 
 # Generate Prisma Client
 COPY packages/db/prisma ./packages/db/prisma
