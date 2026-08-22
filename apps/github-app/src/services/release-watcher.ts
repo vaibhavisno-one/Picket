@@ -325,6 +325,7 @@ export class ReleaseWatcher {
         for (const p of altPaths) {
           if (fs.existsSync(p)) {
             log.debug({ path: p }, "Found Python extractor at alt path");
+            found = true;
             break;
           }
         }
