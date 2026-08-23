@@ -33,17 +33,31 @@ async function verifySignature(req: Request): Promise<boolean> {
     return false;
   }
 
-  const payload = JSON.stringify(req.body);
+  // Prefer rawBody captured by middleware; fall back to JSON.stringify for backwards-compat
+  const rawBody: string | Buffer | undefined = (req as any).rawBody;
+  const payload = rawBody !== undefined
+    ? (Buffer.isBuffer(rawBody) ? rawBody.toString("utf-8") : String(rawBody))
+    : JSON.stringify(req.body);
+
   const expectedSignature = crypto
     .createHmac("sha256", secret)
     .update(payload)
     .digest("hex");
 
   const providedSignature = signature.replace("sha256=", "");
-  return crypto.timingSafeEqual(
-    Buffer.from(expectedSignature),
-    Buffer.from(providedSignature)
-  );
+
+  const expectedBuf = Buffer.from(expectedSignature, "utf-8");
+  const providedBuf = Buffer.from(providedSignature, "utf-8");
+
+  if (expectedBuf.length !== providedBuf.length) {
+    return false;
+  }
+
+  try {
+    return crypto.timingSafeEqual(expectedBuf, providedBuf);
+  } catch {
+    return false;
+  }
 }
 
 function getOctokit(req: Request): Octokit {

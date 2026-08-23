@@ -2,7 +2,31 @@ import { Request, Response } from "express";
 import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
 
+function isAuthorizedAdmin(req: Request): boolean {
+  const secret = process.env.VENDOR_WEBHOOK_SECRET;
+  if (!secret) return false;
+  const provided = (req.headers["x-admin-secret"] as string) || (req.headers["x-picket-signature"] as string)?.replace("sha256=", "");
+  // Accept either x-admin-secret exact match or allow health checks in dev without secret
+  const adminSecret = req.headers["x-admin-secret"] as string;
+  if (adminSecret && adminSecret === secret) return true;
+  // Also allow if caller provides valid HMAC? For dashboard we require admin secret
+  return false;
+}
+
+function requireAdminAuth(req: Request, res: Response): boolean {
+  if (!process.env.VENDOR_WEBHOOK_SECRET) {
+    res.status(500).json({ error: "VENDOR_WEBHOOK_SECRET not configured" });
+    return false;
+  }
+  if (!isAuthorizedAdmin(req)) {
+    res.status(401).json({ error: "Unauthorized: missing or invalid x-admin-secret" });
+    return false;
+  }
+  return true;
+}
+
 export async function vendorDashboardHandler(req: Request, res: Response) {
+  if (!requireAdminAuth(req, res)) return;
   const vendor = String(req.params.vendor);
 
   try {
@@ -56,6 +80,7 @@ export async function vendorDashboardHandler(req: Request, res: Response) {
 }
 
 export async function notificationDetailHandler(req: Request, res: Response) {
+  if (!requireAdminAuth(req, res)) return;
   const notificationId = String(req.params.notificationId);
 
   try {
@@ -114,6 +139,7 @@ export async function notificationDetailHandler(req: Request, res: Response) {
 }
 
 export async function repositoryImpactsHandler(req: Request, res: Response) {
+  if (!requireAdminAuth(req, res)) return;
   const repositoryId = String(req.params.repositoryId);
 
   try {

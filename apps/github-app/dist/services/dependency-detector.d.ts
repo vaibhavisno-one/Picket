@@ -20,6 +20,7 @@ export declare class DependencyDetector {
     constructor(octokit: Octokit);
     detectAndStore(repositoryId: string, installationId: string, owner: string, repo: string, defaultBranch: string): Promise<DetectedVendor[]>;
     private fetchManifestFiles;
+    private resolveBranchToTreeSha;
     private findManifestPaths;
     private isManifestPath;
     private parseManifests;

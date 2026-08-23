@@ -123,7 +123,12 @@ class ReleaseWatcher {
             const versions = data.versions || {};
             const times = data.time || {};
             for (const [version, versionData] of Object.entries(versions)) {
-                const releasedAt = new Date(times[version] || versionData.time?.modified || versionData.time?.created);
+                const timeString = times[version] || versionData.time?.modified || versionData.time?.created;
+                const releasedAt = timeString ? new Date(timeString) : new Date();
+                if (isNaN(releasedAt.getTime())) {
+                    logger_js_1.logger.warn({ version, timeString }, "Invalid npm release date, using current time");
+                    continue;
+                }
                 if (since && releasedAt <= since)
                     continue;
                 releases.push({
@@ -527,13 +532,28 @@ class ReleaseWatcher {
         });
     }
     async diffAndDetectBreakingChanges(releaseId, vendorId, newSurface) {
-        // Exclude the current release's surface so we always get the previous one
-        const previousSurface = await db_1.db.apiSurface.findFirst({
-            where: { vendorId, releaseId: { not: releaseId } },
-            orderBy: { createdAt: "desc" },
+        // Find the most recent previous release by releasedAt, not createdAt, to ensure semver-adjacent diff
+        const currentRelease = await db_1.db.vendorRelease.findUnique({
+            where: { id: releaseId },
+            select: { releasedAt: true },
+        });
+        const previousRelease = await db_1.db.vendorRelease.findFirst({
+            where: {
+                vendorId,
+                id: { not: releaseId },
+                ...(currentRelease?.releasedAt ? { releasedAt: { lt: currentRelease.releasedAt } } : {}),
+            },
+            orderBy: { releasedAt: "desc" },
+        });
+        if (!previousRelease) {
+            logger_js_1.logger.info({ vendorId, version: newSurface.version }, "First API surface for vendor; no diff possible");
+            return;
+        }
+        const previousSurface = await db_1.db.apiSurface.findUnique({
+            where: { releaseId: previousRelease.id },
         });
         if (!previousSurface) {
-            logger_js_1.logger.info({ vendorId, version: newSurface.version }, "First API surface for vendor; no diff possible");
+            logger_js_1.logger.info({ vendorId, version: newSurface.version, previousReleaseId: previousRelease.id }, "Previous release has no API surface; skipping diff");
             return;
         }
         const release = await db_1.db.vendorRelease.findUnique({

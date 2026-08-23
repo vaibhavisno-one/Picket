@@ -5,7 +5,32 @@ exports.notificationDetailHandler = notificationDetailHandler;
 exports.repositoryImpactsHandler = repositoryImpactsHandler;
 const db_1 = require("@picket/db");
 const logger_js_1 = require("../utils/logger.js");
+function isAuthorizedAdmin(req) {
+    const secret = process.env.VENDOR_WEBHOOK_SECRET;
+    if (!secret)
+        return false;
+    const provided = req.headers["x-admin-secret"] || req.headers["x-picket-signature"]?.replace("sha256=", "");
+    // Accept either x-admin-secret exact match or allow health checks in dev without secret
+    const adminSecret = req.headers["x-admin-secret"];
+    if (adminSecret && adminSecret === secret)
+        return true;
+    // Also allow if caller provides valid HMAC? For dashboard we require admin secret
+    return false;
+}
+function requireAdminAuth(req, res) {
+    if (!process.env.VENDOR_WEBHOOK_SECRET) {
+        res.status(500).json({ error: "VENDOR_WEBHOOK_SECRET not configured" });
+        return false;
+    }
+    if (!isAuthorizedAdmin(req)) {
+        res.status(401).json({ error: "Unauthorized: missing or invalid x-admin-secret" });
+        return false;
+    }
+    return true;
+}
 async function vendorDashboardHandler(req, res) {
+    if (!requireAdminAuth(req, res))
+        return;
     const vendor = String(req.params.vendor);
     try {
         const dbVendor = await db_1.db.vendor.findUnique({
@@ -54,6 +79,8 @@ async function vendorDashboardHandler(req, res) {
     }
 }
 async function notificationDetailHandler(req, res) {
+    if (!requireAdminAuth(req, res))
+        return;
     const notificationId = String(req.params.notificationId);
     try {
         const notification = await db_1.db.vendorNotification.findUnique({
@@ -105,6 +132,8 @@ async function notificationDetailHandler(req, res) {
     }
 }
 async function repositoryImpactsHandler(req, res) {
+    if (!requireAdminAuth(req, res))
+        return;
     const repositoryId = String(req.params.repositoryId);
     try {
         const impacts = await db_1.db.notificationImpact.findMany({

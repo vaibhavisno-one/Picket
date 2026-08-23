@@ -93,8 +93,14 @@ describe("DependencyDetector", () => {
               ],
             },
           }),
+          getCommit: vi.fn().mockResolvedValue({
+            data: { tree: { sha: "abc123treesha" } },
+          }),
         },
         repos: {
+          getBranch: vi.fn().mockResolvedValue({
+            data: { commit: { sha: "abc123commitsha" } },
+          }),
           getContent: vi.fn().mockResolvedValue({
             data: {
               content: Buffer.from(packageJson).toString("base64"),

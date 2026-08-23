@@ -24,13 +24,27 @@ async function verifySignature(req) {
         logger_js_1.logger.warn("Missing x-picket-signature header");
         return false;
     }
-    const payload = JSON.stringify(req.body);
+    // Prefer rawBody captured by middleware; fall back to JSON.stringify for backwards-compat
+    const rawBody = req.rawBody;
+    const payload = rawBody !== undefined
+        ? (Buffer.isBuffer(rawBody) ? rawBody.toString("utf-8") : String(rawBody))
+        : JSON.stringify(req.body);
     const expectedSignature = crypto_1.default
         .createHmac("sha256", secret)
         .update(payload)
         .digest("hex");
     const providedSignature = signature.replace("sha256=", "");
-    return crypto_1.default.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(providedSignature));
+    const expectedBuf = Buffer.from(expectedSignature, "utf-8");
+    const providedBuf = Buffer.from(providedSignature, "utf-8");
+    if (expectedBuf.length !== providedBuf.length) {
+        return false;
+    }
+    try {
+        return crypto_1.default.timingSafeEqual(expectedBuf, providedBuf);
+    }
+    catch {
+        return false;
+    }
 }
 function getOctokit(req) {
     return req.octokit || new rest_1.Octokit({ auth: process.env.GITHUB_TOKEN });

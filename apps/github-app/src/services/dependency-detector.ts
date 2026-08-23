@@ -55,6 +55,18 @@ export class DependencyDetector {
       if (detected.length === 0) {
         log.info("No vendor dependencies detected in manifests, trying import scan");
         const importDetected = await this.scanImports(owner, repo, defaultBranch, repositoryId);
+
+        for (const vendor of importDetected) {
+          await this.storeRepositoryVendor(repositoryId, vendor);
+          await this.scanAndStoreCodeLocations(repositoryId, vendor.vendor, vendor.version, owner, repo, defaultBranch);
+        }
+
+        await db.repository.update({
+          where: { id: repositoryId },
+          data: { lastScannedAt: new Date() },
+        });
+
+        log.info({ detected: importDetected.map(d => `${d.vendor}@${d.version}`) }, "Dependency detection via import scan complete");
         return importDetected;
       }
 
@@ -103,12 +115,37 @@ export class DependencyDetector {
     return files;
   }
 
+  private async resolveBranchToTreeSha(owner: string, repo: string, branch: string): Promise<string | null> {
+    try {
+      const branchData = await this.octokit.rest.repos.getBranch({
+        owner,
+        repo,
+        branch,
+      });
+      const commitSha = branchData.data.commit.sha;
+
+      const commitData = await this.octokit.rest.git.getCommit({
+        owner,
+        repo,
+        commit_sha: commitSha,
+      });
+
+      return commitData.data.tree.sha;
+    } catch (error: any) {
+      logger.warn({ owner, repo, branch, error: error.message }, "Failed to resolve branch to tree SHA");
+      return null;
+    }
+  }
+
   private async findManifestPaths(owner: string, repo: string, branch: string): Promise<string[]> {
     try {
+      const treeSha = await this.resolveBranchToTreeSha(owner, repo, branch);
+      if (!treeSha) throw new Error("Could not resolve tree SHA");
+
       const response = await this.octokit.rest.git.getTree({
         owner,
         repo,
-        tree_sha: branch,
+        tree_sha: treeSha,
         recursive: "1",
       });
 
@@ -276,10 +313,13 @@ export class DependencyDetector {
 
   private async findSourceFilePaths(owner: string, repo: string, branch: string): Promise<string[]> {
     try {
+      const treeSha = await this.resolveBranchToTreeSha(owner, repo, branch);
+      if (!treeSha) throw new Error("Could not resolve tree SHA");
+
       const response = await this.octokit.rest.git.getTree({
         owner,
         repo,
-        tree_sha: branch,
+        tree_sha: treeSha,
         recursive: "1",
       });
 
