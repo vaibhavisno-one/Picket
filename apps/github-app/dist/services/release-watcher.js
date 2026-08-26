@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ReleaseWatcher = void 0;
 const db_1 = require("@picket/db");
 const logger_js_1 = require("../utils/logger.js");
+const breaking_change_classifier_js_1 = require("./breaking-change-classifier.js");
 const rest_1 = require("@octokit/rest");
 const tar = __importStar(require("tar"));
 const fs = __importStar(require("fs"));
@@ -571,14 +572,15 @@ class ReleaseWatcher {
             changed: diff.changed.length,
             deprecated: diff.deprecated.length
         }, "API surface diff complete");
+        // Phase 6: classify each diff via BreakingChangeClassifier (heuristic + optional LLM)
+        const bundles = [];
         for (const removed of diff.removed) {
-            await this.createBreakingChangeCandidate(releaseId, {
-                symbol: removed.name,
-                classification: "breaking",
-                confidence: 0.9,
-                reason: "Symbol removed from public API",
-                evidence: {
-                    diff: `Removed: ${removed.name}`,
+            bundles.push({
+                bundle: {
+                    symbol: removed.name,
+                    changeType: "removed",
+                    oldSignature: removed.signature,
+                    diff: `Removed: ${removed.name}${removed.signature ? ` (${removed.signature})` : ""}`,
                     changelogExcerpt: this.findRelevantChangelogExcerpt(changelogText, removed.name),
                 },
                 oldSignature: removed.signature ? { signature: removed.signature } : undefined,
@@ -588,14 +590,26 @@ class ReleaseWatcher {
             const materialChanges = changed.changes.filter((change) => change !== "deprecation");
             if (materialChanges.length === 0)
                 continue;
-            const sigChanged = materialChanges.includes("signature");
-            await this.createBreakingChangeCandidate(releaseId, {
-                symbol: changed.new.name,
-                classification: sigChanged ? "breaking" : "unsure",
-                confidence: sigChanged ? 0.85 : 0.5,
-                reason: `API surface changed: ${materialChanges.join(", ")}`,
-                evidence: {
-                    diff: `Old: ${changed.old.signature}\nNew: ${changed.new.signature}`,
+            // Determine primary change type: kind takes precedence over signature
+            let changeType = "signature";
+            if (materialChanges.includes("kind"))
+                changeType = "kind";
+            else if (materialChanges.includes("signature"))
+                changeType = "signature";
+            else
+                changeType = "signature";
+            const diffText = materialChanges.includes("signature")
+                ? `Old: ${changed.old.signature}\nNew: ${changed.new.signature}`
+                : `Kind: ${changed.old.kind} -> ${changed.new.kind}`;
+            bundles.push({
+                bundle: {
+                    symbol: changed.new.name,
+                    changeType,
+                    oldSignature: changed.old.signature,
+                    newSignature: changed.new.signature,
+                    oldKind: changed.old.kind,
+                    newKind: changed.new.kind,
+                    diff: diffText,
                     changelogExcerpt: this.findRelevantChangelogExcerpt(changelogText, changed.new.name),
                 },
                 oldSignature: changed.old.signature ? { signature: changed.old.signature } : undefined,
@@ -603,16 +617,50 @@ class ReleaseWatcher {
             });
         }
         for (const deprecated of diff.deprecated) {
-            await this.createBreakingChangeCandidate(releaseId, {
-                symbol: deprecated.name,
-                classification: "unsure",
-                confidence: 0.4,
-                reason: "Symbol marked as deprecated",
-                evidence: {
+            bundles.push({
+                bundle: {
+                    symbol: deprecated.name,
+                    changeType: "deprecated",
+                    oldSignature: deprecated.signature,
+                    newSignature: deprecated.signature,
                     diff: `Deprecated: ${deprecated.name}`,
                     changelogExcerpt: this.findRelevantChangelogExcerpt(changelogText, deprecated.name),
                 },
             });
+        }
+        for (const { bundle, oldSignature, newSignature } of bundles) {
+            let result;
+            try {
+                // Use heuristic synchronously for determinism in tests; LLM async only if enabled
+                result = breaking_change_classifier_js_1.BreakingChangeClassifier.shouldUseLLM()
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await breaking_change_classifier_js_1.BreakingChangeClassifier.classify(bundle)
+                    : breaking_change_classifier_js_1.BreakingChangeClassifier.classifyHeuristic(bundle);
+            }
+            catch (error) {
+                logger_js_1.logger.warn({ error: error.message, symbol: bundle.symbol }, "Classifier failed; using fallback heuristic");
+                result = breaking_change_classifier_js_1.BreakingChangeClassifier.classifyHeuristic(bundle);
+            }
+            // Skip storing non-breaking — not actionable; log for audit trail instead
+            if (result.classification === "non-breaking") {
+                logger_js_1.logger.info({ symbol: bundle.symbol, confidence: result.confidence }, "Skipping non-breaking change (no DB record)");
+                continue;
+            }
+            const breakingChange = await this.createBreakingChangeCandidate(releaseId, {
+                symbol: bundle.symbol,
+                classification: result.classification,
+                confidence: result.confidence,
+                reason: result.reason,
+                evidence: result.evidence,
+                oldSignature,
+                newSignature,
+            });
+            if (result.requiresHumanReview) {
+                // Fire-and-forget human triage queue; don't block diff processing
+                breaking_change_classifier_js_1.BreakingChangeClassifier.enqueueForHumanReview(breakingChange.id, result, bundle).catch((err) => {
+                    logger_js_1.logger.warn({ error: err.message, symbol: bundle.symbol }, "Failed to enqueue for human review");
+                });
+            }
         }
     }
     findRelevantChangelogExcerpt(changelogText, symbolName) {
@@ -687,7 +735,7 @@ class ReleaseWatcher {
         return { added, removed, changed, deprecated };
     }
     async createBreakingChangeCandidate(releaseId, data) {
-        await db_1.db.breakingChange.create({
+        return db_1.db.breakingChange.create({
             data: {
                 releaseId,
                 symbol: data.symbol,
