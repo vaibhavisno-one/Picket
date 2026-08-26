@@ -41,4 +41,17 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-/docs
+# build outputs
+dist/
+**/dist/
+/build/
+.next/
+out/
+.next
+/out/
+
+# docs (ignore all except proposal pdf)
+# /docs is ignored, but we keep the VC proposal pdf via exception
+/docs/*
+!/docs/PICKET_PROPOSAL_VC.pdf
+!/docs/.gitkeep

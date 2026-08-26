@@ -1,1 +1,0 @@
-{"version":3,"file":"installation.d.ts","sourceRoot":"","sources":["../../src/handlers/installation.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,OAAO,EAAE,MAAM,QAAQ,CAAC;AAMjC,eAAO,MAAM,mBAAmB;qBACP,OAAO,CAAC,sBAAsB,CAAC;qBAa/B,OAAO,CAAC,sBAAsB,CAAC;uBAa7B,OAAO,CAAC,sBAAsB,CAAC;yBAa7B,OAAO,CAAC,wBAAwB,CAAC;CAY7D,CAAC"}

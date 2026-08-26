@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence, useScroll, useSpring } from "framer-motion";
+import Link from "next/link";
 
 type TocItem = { id: string; label: string; indent?: boolean };
 
@@ -297,8 +298,8 @@ pr:
               </Section>
 
               <div className="not-prose mt-12 flex flex-wrap gap-3 border-t border-zinc-800 pt-8">
-                <a href="/" className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-900">Back to home →</a>
-                <a href="/blogs" className="rounded-full border border-zinc-800 bg-zinc-900 px-5 py-2.5 text-sm font-medium text-zinc-200">Read blog</a>
+                <Link href="/" className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-900">Back to home →</Link>
+                <Link href="/blogs" className="rounded-full border border-zinc-800 bg-zinc-900 px-5 py-2.5 text-sm font-medium text-zinc-200">Read blog</Link>
               </div>
             </article>
           </main>

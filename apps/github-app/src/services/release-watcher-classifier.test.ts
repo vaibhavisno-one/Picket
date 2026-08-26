@@ -25,7 +25,7 @@ vi.mock("../utils/logger.js", () => ({
     warn: vi.fn(),
     error: vi.fn(),
     debug: vi.fn(),
-    child: vi.fn(function () { return this; }),
+    child: vi.fn(function (this: any) { return this; }),
   },
 }));
 
@@ -70,19 +70,19 @@ describe("ReleaseWatcher Phase 6 - classifier integration", () => {
     // Find the removed one
     const removedCall = calls.find((c: any) => c[0].data.symbol === "OpenAI.Legacy.foo");
     expect(removedCall).toBeDefined();
-    expect(removedCall[0].data.classification).toBe("breaking");
-    expect(removedCall[0].data.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(removedCall![0].data.classification).toBe("breaking");
+    expect(removedCall![0].data.confidence).toBeGreaterThanOrEqual(0.9);
 
     // Signature changed one should be breaking via heuristic (signature change)
     const sigCall = calls.find((c: any) => c[0].data.symbol === "OpenAI.chat.completions.create");
     expect(sigCall).toBeDefined();
-    expect(sigCall[0].data.classification).toBe("breaking");
-    expect(sigCall[0].data.confidence).toBeGreaterThanOrEqual(0.85);
+    expect(sigCall![0].data.classification).toBe("breaking");
+    expect(sigCall![0].data.confidence).toBeGreaterThanOrEqual(0.85);
 
     // Deprecated one should be unsure and trigger audit log
     const depCall = calls.find((c: any) => c[0].data.symbol === "OpenAI.chat.completions.old");
     expect(depCall).toBeDefined();
-    expect(depCall[0].data.classification).toBe("unsure");
+    expect(depCall![0].data.classification).toBe("unsure");
   });
 
   it("handles first release gracefully (no previous surface)", async () => {

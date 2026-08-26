@@ -1,6 +1,7 @@
 import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
 import type { BreakingChangeClassification } from "@picket/shared";
+import { chatWithFallback, shouldUseClassifierLLM } from "./llm-client.js";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -76,7 +77,7 @@ function extractParamTokens(sig: string): string[] {
 // ─────────────────────────────────────────────────────────────
 
 export class BreakingChangeClassifier {
-  private static readonly DEFAULT_MODEL = "gpt-4o-mini";
+  private static readonly DEFAULT_MODEL = "muse-spark-1.2-free";
 
   /**
    * Pure heuristic classification — deterministic, no network.
@@ -229,14 +230,12 @@ export class BreakingChangeClassifier {
 
   /**
    * Decide if LLM should be used based on env.
-   * Default: OFF in test, ON if OPENAI_API_KEY present in production/dev.
+   * Default: OFF in test, ON if any LLM key present (OpenCode/OpenRouter/OpenAI).
    * PICKET_CLASSIFIER_USE_LLM overrides NODE_ENV check for explicit testing.
+   * Hierarchy: Muse Spark 1.2 Free → Ox Alpha Free → Laguna/Nemotron/MiMo (free)
    */
   static shouldUseLLM(): boolean {
-    if (process.env.PICKET_CLASSIFIER_USE_LLM === "false") return false;
-    if (process.env.PICKET_CLASSIFIER_USE_LLM === "true") return true;
-    if (process.env.NODE_ENV === "test") return false;
-    return Boolean(process.env.OPENAI_API_KEY);
+    return shouldUseClassifierLLM();
   }
 
   // ────────────────────────────────────────────────────────────
@@ -343,39 +342,23 @@ export class BreakingChangeClassifier {
     bundle: EvidenceBundle,
     model: string
   ): Promise<{ classification: BreakingChangeClassification; confidence: number; reason: string }> {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) throw new Error("OPENAI_API_KEY not set");
-
     const prompt = BreakingChangeClassifier.buildPrompt(bundle);
+    const system =
+      "You are Picket's BreakingChangeClassifier. Given an API diff and changelog excerpt, classify whether the change is breaking. Respond ONLY with JSON: {\"classification\":\"breaking\"|\"non-breaking\"|\"unsure\",\"confidence\":number(0-1),\"reason\":string}. Rules: signature change with removed/renamed required param => breaking high confidence (>=0.85). Adding optional param => non-breaking. Kind change or symbol removal => breaking >=0.9. Deprecation only => unsure ~0.4. Behavior-only or unclear => unsure and flag low confidence. Be precise and cite evidence.";
 
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are Picket's BreakingChangeClassifier. Given an API diff and changelog excerpt, classify whether the change is breaking. Respond ONLY with JSON: {\"classification\":\"breaking\"|\"non-breaking\"|\"unsure\",\"confidence\":number(0-1),\"reason\":string}. Rules: signature change with removed/renamed required param => breaking high confidence (>=0.85). Adding optional param => non-breaking. Kind change or symbol removal => breaking >=0.9. Deprecation only => unsure ~0.4. Behavior-only or unclear => unsure and flag low confidence. Be precise and cite evidence.",
-          },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      throw new Error(`OpenAI API ${res.status}: ${text.slice(0, 500)}`);
+    // Use unified LLM client with hierarchy: Muse Spark 1.2 Free → Ox Alpha Free → Laguna/Nemotron/MiMo
+    // The requested `model` is treated as hint; chatWithFallback will try hierarchy starting with that model if provided,
+    // otherwise use classifier defaults. We pass model via env override handling inside llm-client.
+    if (model && model !== BreakingChangeClassifier.DEFAULT_MODEL) {
+      process.env.CLASSIFIER_PRIMARY_MODEL = model;
     }
 
-    const data = (await res.json()) as any;
-    const content = data.choices?.[0]?.message?.content;
+    const result = await chatWithFallback(
+      { system, user: prompt, jsonMode: true, temperature: 0 },
+      "classifier"
+    );
+
+    const content = result.content;
     if (!content) throw new Error("Empty LLM response");
 
     const parsed = JSON.parse(content);
@@ -385,6 +368,9 @@ export class BreakingChangeClassifier {
     }
     const confidence = typeof parsed.confidence === "number" ? clampConfidence(parsed.confidence) : 0.5;
     const reason = typeof parsed.reason === "string" ? parsed.reason : "LLM provided no reason";
+
+    // Attach model info for logging (caller logs llmModel)
+    (parsed as any).__model = result.model;
 
     return { classification, confidence, reason };
   }
