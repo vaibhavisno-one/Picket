@@ -697,7 +697,6 @@ export class ReleaseWatcher {
       try {
         // Use heuristic synchronously for determinism in tests; LLM async only if enabled
         result = BreakingChangeClassifier.shouldUseLLM()
-          // eslint-disable-next-line no-await-in-loop
           ? await BreakingChangeClassifier.classify(bundle)
           : BreakingChangeClassifier.classifyHeuristic(bundle);
       } catch (error: any) {

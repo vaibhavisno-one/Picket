@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
@@ -345,11 +344,11 @@ client.chat.completions.create(
     result.patches.forEach(p => {
       console.log(`\n  --- Patch ${p.filePath} ---`);
       console.log(p.unifiedDiff.split("\n").slice(0, 8).join("\n"));
-      console.log(`    newContent preview: ${p.newContent.slice(0, 120).replace(/\n/g, " | ")}...`);
+      console.log(`    newContent preview: ${(p.newContent ?? "").slice(0, 120).replace(/\n/g, " | ")}...`);
       // Check key migrations happened
       if (p.filePath === "src/app.ts") {
-        console.log(`    contains chat.completions? ${p.newContent.includes("chat.completions.create")}`);
-        console.log(`    prompt→messages? ${p.newContent.includes("messages:")}`);
+        console.log(`    contains chat.completions? ${(p.newContent ?? "").includes("chat.completions.create")}`);
+        console.log(`    prompt→messages? ${(p.newContent ?? "").includes("messages:")}`);
       }
     });
     console.log(`\n  Explanation: ${result.explanation.slice(0, 160)}...`);
@@ -366,8 +365,8 @@ client.chat.completions.create(
 
     // Assertions for correctness
     expect(result.patches.length).toBeGreaterThanOrEqual(2); // at least src/app.ts + src/chat.ts (app.py may also patch)
-    expect(result.patches.some(p => p.filePath === "src/app.ts" && p.newContent.includes("chat.completions.create"))).toBe(true);
-    expect(result.patches.some(p => p.newContent.includes("messages:"))).toBe(true);
+    expect(result.patches.some(p => p.filePath === "src/app.ts" && (p.newContent ?? "").includes("chat.completions.create"))).toBe(true);
+    expect(result.patches.some(p => (p.newContent ?? "").includes("messages:"))).toBe(true);
     expect(result.explanation).toContain("OpenAI.chat.completions.create");
     expect(result.heuristicUsed).toBe(true);
 

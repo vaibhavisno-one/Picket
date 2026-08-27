@@ -366,7 +366,6 @@ export class FixGenerator {
 
         // Symbol rename fallback: if old symbol suffix differs from new symbol suffix, replace last segment
         if (newContent === oldContent && oldSigStr === "" && newSigStr === "") {
-          const oldSymLast = symbol.split(".").pop() ?? symbol;
           // Try to infer new symbol's last segment if provided differently? For now, completions -> chat.completions
           if (symbol.includes("completions.create") && oldContent.includes("completions.create") && !oldContent.includes("chat.completions.create")) {
             newContent = newContent.replace(/completions\.create/g, "chat.completions.create");

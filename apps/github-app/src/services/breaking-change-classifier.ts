@@ -221,7 +221,6 @@ export class BreakingChangeClassifier {
   ): Promise<ClassificationResult[]> {
     const results: ClassificationResult[] = [];
     for (const bundle of bundles) {
-      // eslint-disable-next-line no-await-in-loop
       const res = await BreakingChangeClassifier.classify(bundle, options);
       results.push(res);
     }

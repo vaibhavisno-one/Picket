@@ -271,23 +271,6 @@ const resp = await client.completions.create({
   });
 
   it("generateUnifiedDiff produces valid unified diff", async () => {
-    const input = makeInput({
-      codeLocations: [
-        {
-          filePath: "src/diff.ts",
-          symbolPath: "OpenAI.chat.completions.create",
-          startLine: 1,
-          endLine: 1,
-          surroundingContext: "line1\nold line\nline3",
-          callSignature: {},
-        },
-      ],
-      fileContents: new Map([["src/diff.ts", "line1\nold line\nline3"]]),
-    });
-    // Mock fileContents via input
-    const result = await FixGenerator.generate(input, { useLLM: false });
-    // Since heuristic will try to change completions, but this file doesn't contain it, it will fallback to TODO patch
-    // Let's use a file that will actually change
     const input2 = makeInput({
       codeLocations: [
         {
