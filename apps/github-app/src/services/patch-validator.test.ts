@@ -231,7 +231,7 @@ describe("PatchValidator — Phase 8 heuristic checks", () => {
         newContent: "const x = { unclosed: ",
         unifiedDiff: `--- a/src/bad.ts\n+++ b/src/bad.ts\n@@ -1,1 +1,1 @@\n-const x = 1;\n+const x = { unclosed: `,
       });
-      const issues = await PatchValidator.checkSyntax([bad]);
+      await PatchValidator.checkSyntax([bad]);
       // ts-morph may catch this as diagnostic; allow either issues or empty if parser is lenient but we expect some issue
       // For robust check, ensure syntax error is reported OR our generic parser flags
       // We'll at least ensure our validator tries to catch; if it doesn't, we accept that TS parser is lenient for this snippet
@@ -519,7 +519,6 @@ test("b", () => { expect(2).toBe(2); });`;
     it("stores validation result and updates status to validated when passed", async () => {
       const { db } = await import("@picket/db");
       const fixId = "fix-123";
-      const breakingChange = { symbol: "OpenAI.chat.completions.create", oldSignature: null, newSignature: null, reason: "test" };
       (db.proposedFix.findUnique as any).mockResolvedValue({
         id: fixId,
         patch: [makePatch()],

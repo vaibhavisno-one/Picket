@@ -138,7 +138,6 @@ export class FixQueue {
   static async defaultProcessor(item: FixQueueItem): Promise<void> {
     const { FixGenerator } = await import("./fix-generator.js");
     const { PatchValidator } = await import("./patch-validator.js");
-    const { DeliveryEngine } = await import("./delivery-engine.js");
 
     const impact = await db.notificationImpact.findUnique({
       where: { id: item.impactId },

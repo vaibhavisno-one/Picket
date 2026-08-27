@@ -181,12 +181,11 @@ export class PatchValidator {
     }
 
     // Heuristic verdict
-    let heuristicPassed = issues.length === 0;
+    const heuristicPassed = issues.length === 0;
     // Strict mode: any issue fails. Non-strict already fails if any check false, so same.
     // But heuristicPassed remains issues.length===0
 
     // 6. LLM independent review (second pass)
-    let llmIssues: string[] = [];
     let llmPassed: boolean | null = null;
     let modelUsed: string | undefined;
 
@@ -195,7 +194,6 @@ export class PatchValidator {
         const llmResult = await PatchValidator.callLLM(input, options.model ?? PatchValidator.DEFAULT_MODEL);
         modelUsed = llmResult.model;
         llmPassed = llmResult.passed;
-        llmIssues = llmResult.issues;
 
         // Merge LLM issues into overall
         // If LLM says failed, we add its issues; if LLM says passed but heuristic failed, heuristic still wins (conservative)
