@@ -1,6 +1,6 @@
 import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
-import type { FilePatch, FixStatus } from "@picket/shared";
+import type { FilePatch, FixStatus, ValidationResult } from "@picket/shared";
 import type { Octokit } from "@octokit/rest";
 import { chatWithFallback, shouldUseFixLLM } from "./llm-client.js";
 
@@ -58,6 +58,8 @@ export interface FixGeneratorOptions {
   useLLM?: boolean;
   model?: string;
   dryRun?: boolean; // if true, don't persist to DB
+  validate?: boolean; // if true, run PatchValidator after store (default true unless dryRun)
+  autoDowngrade?: boolean; // if true and validation fails, force notify-only delivery (handled by DeliveryEngine)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -846,6 +848,7 @@ ${content}
   /**
    * Generate and persist a ProposedFix row. Returns the created record.
    * If options.dryRun, skip DB write and return a mock.
+   * If options.validate !== false, runs PatchValidator after store (Phase 8).
    */
   static async generateAndStore(
     input: FixGeneratorInput & { breakingChangeId: string },
@@ -854,14 +857,36 @@ ${content}
     const result = await FixGenerator.generate(input, options);
 
     if (options.dryRun) {
+      // Even in dryRun, optionally validate patches without DB
+      let validatorResult: ValidationResult | null = null;
+      if (options.validate) {
+        try {
+          const { PatchValidator: PV } = await import("./patch-validator.js");
+          const fileContents = input.fileContents ?? (await FixGenerator.resolveFileContents(input, FixGenerator.groupByFile(input.codeLocations)));
+          const validation = await PV.validate(
+            {
+              breakingChange: input.breakingChange,
+              patches: result.patches,
+              fileContents,
+              repository: input.repository,
+              codeLocations: input.codeLocations,
+            },
+            { useLLM: options.useLLM }
+          );
+          validatorResult = { passed: validation.passed, issues: validation.issues } as ValidationResult;
+          logger.info({ symbol: input.breakingChange.symbol, passed: validation.passed }, "Dry-run validation complete");
+        } catch (err: any) {
+          logger.warn({ error: err.message }, "Dry-run validation failed");
+        }
+      }
       return {
         id: "dry-run",
         breakingChangeId: input.breakingChangeId,
         repositoryId: input.repository.id,
         patch: result.patches as any,
         explanation: result.explanation,
-        status: "pending",
-        validatorResult: null,
+        status: validatorResult ? (validatorResult.passed ? "validated" : "failed_validation") : "pending",
+        validatorResult,
       };
     }
 
@@ -880,7 +905,52 @@ ${content}
       "ProposedFix created"
     );
 
+    // Phase 8: two-stage validation — independent second review (heuristic + LLM)
+    if (options.validate !== false) {
+      try {
+        const { PatchValidator: PV } = await import("./patch-validator.js");
+        const fileContents = input.fileContents ?? (await FixGenerator.resolveFileContents(input, FixGenerator.groupByFile(input.codeLocations)));
+        const validation = await PV.validateAndStore(fix.id, {
+          breakingChange: input.breakingChange,
+          patches: result.patches,
+          fileContents,
+          repository: input.repository,
+          codeLocations: input.codeLocations,
+        }, { useLLM: options.useLLM });
+
+        // Auto-downgrade note: DeliveryEngine will enforce notify-only if validation failed
+        if (!validation.passed) {
+          logger.warn({ fixId: fix.id, issues: validation.issues.slice(0, 2) }, "Fix failed validation — will auto-downgrade delivery to notify-only");
+        }
+
+        // Return updated fix with validatorResult
+        const updated = await db.proposedFix.findUnique({ where: { id: fix.id } });
+        return updated ?? fix;
+      } catch (err: any) {
+        logger.warn({ error: err.message, fixId: fix.id }, "Validation after store failed; leaving fix as pending");
+      }
+    }
+
     return fix;
+  }
+
+  /**
+   * Convenience: generate, store, validate, and create Delivery with auto-downgrade.
+   * Returns { fix, validation, delivery }
+   */
+  static async generateStoreValidateAndDeliver(
+    input: FixGeneratorInput & { breakingChangeId: string },
+    options: FixGeneratorOptions & { deliveryMode?: "notify-only" | "auto-pr" } = {}
+  ): Promise<{ fix: any; validation: any; delivery: any }> {
+    const fix = await FixGenerator.generateAndStore(input, { ...options, validate: options.validate ?? true });
+    // If dryRun, no delivery
+    if (fix.id === "dry-run") {
+      return { fix, validation: fix.validatorResult, delivery: null };
+    }
+    const validatorResult = fix.validatorResult as ValidationResult | null;
+    const { DeliveryEngine } = await import("./delivery-engine.js");
+    const delivery = await DeliveryEngine.createDelivery(fix.id, fix.repositoryId, validatorResult, options.deliveryMode);
+    return { fix, validation: validatorResult, delivery };
   }
 
   // ─────────────────────────────────────────────────────────

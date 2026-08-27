@@ -130,4 +130,152 @@ export class FixQueue {
     logger.info({ created, notificationId }, "Created fix queue items");
     return created;
   }
+
+  /**
+   * Phase 8: default processor with two-stage validation + auto-downgrade.
+   * Generate fix, validate independently, then create Delivery with downgrade if needed.
+   */
+  static async defaultProcessor(item: FixQueueItem): Promise<void> {
+    const { FixGenerator } = await import("./fix-generator.js");
+    const { PatchValidator } = await import("./patch-validator.js");
+    const { DeliveryEngine } = await import("./delivery-engine.js");
+
+    const impact = await db.notificationImpact.findUnique({
+      where: { id: item.impactId },
+      include: { repository: true, notification: { include: { vendor: true } } },
+    });
+    if (!impact) throw new Error(`Impact ${item.impactId} not found`);
+
+    for (const bc of item.breakingChanges) {
+      const relevant = item.codeLocations.filter((cl) => cl.symbolPath === bc.symbol);
+      if (relevant.length === 0) continue;
+
+      // Need breakingChangeId — try to find existing BreakingChange for this notification's vendor+symbol
+      // For manual mode, we synthesize via VendorRelease path; fallback to placeholder handling
+      let breakingChangeId: string | null = null;
+      try {
+        const recentRelease = await db.vendorRelease.findFirst({
+          where: { vendorId: item.vendorId },
+          orderBy: { releasedAt: "desc" },
+        });
+        if (recentRelease) {
+          const bcRecord = await db.breakingChange.findFirst({
+            where: { releaseId: recentRelease.id, symbol: bc.symbol },
+          });
+          if (bcRecord) breakingChangeId = bcRecord.id;
+        }
+      } catch {}
+
+      const codeLocsForFix = relevant.map((cl) => ({
+        filePath: cl.filePath,
+        symbolPath: cl.symbolPath,
+        startLine: cl.startLine,
+        endLine: cl.endLine,
+        surroundingContext: cl.surroundingContext,
+        callSignature: cl.callSignature,
+      }));
+
+      const fileContents = new Map<string, string>();
+      // Use surroundingContext as file content approximation for now
+      for (const cl of relevant) {
+        if (!fileContents.has(cl.filePath)) fileContents.set(cl.filePath, cl.surroundingContext);
+      }
+
+      let fix: any;
+      let validation: any = null;
+
+      if (breakingChangeId) {
+        // Real path: generate, store, validate, deliver
+        const result = await FixGenerator.generateStoreValidateAndDeliver(
+          {
+            breakingChange: {
+              symbol: bc.symbol,
+              oldSignature: bc.oldSignature,
+              newSignature: bc.newSignature,
+              description: bc.description,
+              vendor: impact.notification.vendor.name,
+              version: impact.notification.version,
+            },
+            breakingChangeId,
+            repository: {
+              id: impact.repositoryId,
+              fullName: impact.repository.fullName,
+              defaultBranch: impact.repository.defaultBranch,
+            },
+            codeLocations: codeLocsForFix as any,
+            fileContents,
+            vendorName: impact.notification.vendor.name,
+          },
+          { validate: true }
+        );
+        fix = result.fix;
+        validation = result.validation;
+      } else {
+        // Manual mode without BreakingChange FK: dry-run generate + validate without DB FK
+        const genResult = await FixGenerator.generate(
+          {
+            breakingChange: {
+              symbol: bc.symbol,
+              oldSignature: bc.oldSignature,
+              newSignature: bc.newSignature,
+              description: bc.description,
+              vendor: impact.notification.vendor.name,
+              version: impact.notification.version,
+            },
+            repository: {
+              id: impact.repositoryId,
+              fullName: impact.repository.fullName,
+              defaultBranch: impact.repository.defaultBranch,
+            },
+            codeLocations: codeLocsForFix as any,
+            fileContents,
+            vendorName: impact.notification.vendor.name,
+          },
+          { useLLM: false }
+        );
+
+        validation = await PatchValidator.validate(
+          {
+            breakingChange: { symbol: bc.symbol, oldSignature: bc.oldSignature, newSignature: bc.newSignature, description: bc.description, vendor: impact.notification.vendor.name },
+            patches: genResult.patches,
+            fileContents,
+            repository: { id: impact.repositoryId, fullName: impact.repository.fullName, defaultBranch: impact.repository.defaultBranch, mode: impact.repository.mode, autoPrEnabled: impact.repository.autoPrEnabled },
+            codeLocations: codeLocsForFix as any,
+          },
+          { useLLM: false }
+        );
+
+        // Update impact with preview + validation
+        await db.notificationImpact.update({
+          where: { id: item.impactId },
+          data: {
+            status: validation.passed ? "fix_generated" : "fix_failed_validation",
+            metadata: {
+              ...(impact.metadata as any),
+              generatedPatches: genResult.patches,
+              explanation: genResult.explanation,
+              validatorResult: { passed: validation.passed, issues: validation.issues, checks: validation.checks },
+              effectiveMode: PatchValidator.getEffectiveDeliveryMode(impact.repository.mode, validation),
+            } as any,
+          },
+        });
+        logger.info({ impactId: item.impactId, symbol: bc.symbol, passed: validation.passed }, "FixQueue dry-run validated for manual mode");
+        continue;
+      }
+
+      // For real path, DeliveryEngine already created delivery with auto-downgrade
+      logger.info({ impactId: item.impactId, symbol: bc.symbol, fixId: fix.id, validationPassed: (validation as any)?.passed }, "FixQueue item processed with validation + delivery");
+    }
+
+    // Mark impact as done
+    await db.notificationImpact.update({
+      where: { id: item.impactId },
+      data: { status: "fix_generated" },
+    });
+  }
+
+  /** Convenience: process all queued items with default validation pipeline */
+  static async processQueueWithValidation(): Promise<void> {
+    return FixQueue.processQueue((item) => FixQueue.defaultProcessor(item));
+  }
 }
