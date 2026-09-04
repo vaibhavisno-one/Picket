@@ -4,6 +4,7 @@ import type { FilePatch, FixStatus, ValidationResult } from "@picket/shared";
 import { getLanguageFromPath } from "@picket/shared";
 import type { Octokit } from "@octokit/rest";
 import { chatWithFallback, shouldUseFixLLM } from "./llm-client.js";
+import { PicketMetrics } from "./metrics.js";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -914,6 +915,13 @@ ${content}
       "ProposedFix created"
     );
 
+    // Phase 12: metrics — fix generated
+    try {
+      const vendor = (input.vendorName ?? input.breakingChange.vendor ?? "unknown") as string;
+      const lang = result.patches[0]?.language ?? (result.patches[0]?.filePath?.endsWith(".py") ? "python" : "typescript");
+      PicketMetrics.incFixResult("pending", vendor, lang);
+    } catch {}
+
     // Phase 8: two-stage validation — independent second review (heuristic + LLM)
     if (options.validate !== false) {
       try {
@@ -931,6 +939,14 @@ ${content}
         if (!validation.passed) {
           logger.warn({ fixId: fix.id, issues: validation.issues.slice(0, 2) }, "Fix failed validation — will auto-downgrade delivery to notify-only");
         }
+
+        // Phase 12: metrics — fix validation result
+        try {
+          const vendor = (input.vendorName ?? input.breakingChange.vendor ?? "unknown") as string;
+          const lang = result.patches[0]?.language ?? (result.patches[0]?.filePath?.endsWith(".py") ? "python" : "typescript");
+          PicketMetrics.incFixResult(validation.passed ? "validated" : "failed_validation", vendor, lang);
+          if (!validation.passed) PicketMetrics.incValidatorFailure(vendor);
+        } catch {}
 
         // Return updated fix with validatorResult
         const updated = await db.proposedFix.findUnique({ where: { id: fix.id } });

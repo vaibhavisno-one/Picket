@@ -1,0 +1,88 @@
+{
+  "openai": [
+    {
+      "version": "4.0.0",
+      "previousVersion": "3.3.0",
+      "breakingChanges": [
+        {
+          "symbol": "OpenAI.completions.create",
+          "oldSignature": "completions.create({ model: string, prompt: string })",
+          "newSignature": "chat.completions.create({ model: string, messages: Message[] })",
+          "description": "Legacy completions.create removed in favor of chat.completions.create with messages array",
+          "classification": "breaking",
+          "confidence": 0.95
+        },
+        {
+          "symbol": "OpenAI.chat.completions.create",
+          "oldSignature": "(model: string, prompt: string) => void",
+          "newSignature": "(model: string, messages: Message[]) => void",
+          "description": "prompt param renamed to messages",
+          "classification": "breaking",
+          "confidence": 0.92
+        }
+      ]
+    },
+    {
+      "version": "4.20.0",
+      "previousVersion": "4.19.0",
+      "breakingChanges": [
+        {
+          "symbol": "OpenAI.beta.chat.completions.parse",
+          "oldSignature": "beta.chat.completions.parse({ model: string, messages: Message[] })",
+          "newSignature": "beta.chat.completions.parse({ model: string, messages: Message[], response_format?: object })",
+          "description": "Added optional response_format",
+          "classification": "non-breaking",
+          "confidence": 0.88
+        }
+      ]
+    }
+  ],
+  "anthropic": [
+    {
+      "version": "0.20.0",
+      "previousVersion": "0.19.0",
+      "breakingChanges": [
+        {
+          "symbol": "Anthropic.messages.create",
+          "oldSignature": "messages.create({ model: string, prompt: string })",
+          "newSignature": "messages.create({ model: string, messages: Message[] })",
+          "description": "prompt migrated to messages",
+          "classification": "breaking",
+          "confidence": 0.9
+        },
+        {
+          "symbol": "Anthropic.completions.create",
+          "oldSignature": "completions.create({ prompt: string })",
+          "newSignature": null,
+          "description": "Legacy completions removed",
+          "classification": "breaking",
+          "confidence": 0.93
+        }
+      ]
+    }
+  ],
+  "google-gemini": [
+    {
+      "version": "0.14.0",
+      "previousVersion": "0.13.0",
+      "breakingChanges": [
+        {
+          "symbol": "GoogleGenerativeAI.getGenerativeModel",
+          "oldSignature": "getGenerativeModel({ model: string })",
+          "newSignature": "getGenerativeModel({ model: string, generationConfig?: object })",
+          "description": "Added generationConfig",
+          "classification": "non-breaking",
+          "confidence": 0.85
+        },
+        {
+          "symbol": "GoogleGenerativeAI.generate_content",
+          "oldSignature": "generate_content(prompt: string)",
+          "newSignature": "generate_content(contents: Content[])",
+          "description": "prompt renamed to contents for multi-modal",
+          "classification": "breaking",
+          "confidence": 0.88
+        }
+      ]
+    }
+  ]
+}

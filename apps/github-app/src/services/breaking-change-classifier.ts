@@ -2,6 +2,7 @@ import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
 import type { BreakingChangeClassification } from "@picket/shared";
 import { chatWithFallback, shouldUseClassifierLLM } from "./llm-client.js";
+import { PicketMetrics } from "./metrics.js";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -89,7 +90,7 @@ export class BreakingChangeClassifier {
    *  - added                    => non-breaking (0.95)
    * Changelog signals nudge confidence ±0.05.
    */
-  static classifyHeuristic(bundle: EvidenceBundle): ClassificationResult {
+   static classifyHeuristic(bundle: EvidenceBundle, trackMetrics = true): ClassificationResult {
     const base: Omit<ClassificationResult, "evidence" | "requiresHumanReview"> & { evidence?: any } = {
       classification: "unsure",
       confidence: 0.5,
@@ -161,7 +162,7 @@ export class BreakingChangeClassifier {
 
     const requiresHumanReview = base.classification === "unsure" || base.confidence < 0.6;
 
-    return {
+    const result: ClassificationResult = {
       classification: base.classification,
       confidence: clampConfidence(base.confidence),
       reason: base.reason,
@@ -170,6 +171,17 @@ export class BreakingChangeClassifier {
       requiresHumanReview,
       llmUsed: false,
     };
+
+    // Phase 12: metrics
+    if (trackMetrics) {
+      try {
+        const vendor = bundle.symbol.split(".")[0]?.toLowerCase() ?? "unknown";
+        PicketMetrics.incClassification(result.classification, vendor);
+        if (result.classification === "unsure") PicketMetrics.incUnsure(vendor);
+      } catch {}
+    }
+
+    return result;
   }
 
   /**
@@ -184,10 +196,10 @@ export class BreakingChangeClassifier {
   ): Promise<ClassificationResult> {
     const useLLM = options.useLLM ?? BreakingChangeClassifier.shouldUseLLM();
     if (!useLLM) {
-      return BreakingChangeClassifier.classifyHeuristic(bundle);
+      return BreakingChangeClassifier.classifyHeuristic(bundle, true);
     }
 
-    const heuristic = BreakingChangeClassifier.classifyHeuristic(bundle);
+    const heuristic = BreakingChangeClassifier.classifyHeuristic(bundle, false);
     try {
       const llmResult = await BreakingChangeClassifier.callLLM(bundle, options.llmModel ?? BreakingChangeClassifier.DEFAULT_MODEL);
       // Merge: LLM provides classification + reason, but we clamp confidence and preserve evidence
@@ -205,9 +217,21 @@ export class BreakingChangeClassifier {
         { symbol: bundle.symbol, heuristic: heuristic.classification, llm: merged.classification },
         "LLM classification merged with heuristic"
       );
+      // Phase 12: metrics for LLM result
+      try {
+        const vendor = bundle.symbol.split(".")[0]?.toLowerCase() ?? "unknown";
+        PicketMetrics.incClassification(merged.classification, vendor);
+        if (merged.classification === "unsure") PicketMetrics.incUnsure(vendor);
+      } catch {}
       return merged;
     } catch (error: any) {
       logger.warn({ error: error.message, symbol: bundle.symbol }, "LLM classification failed; falling back to heuristic");
+      // Metrics for heuristic fallback (not yet tracked)
+      try {
+        const vendor = bundle.symbol.split(".")[0]?.toLowerCase() ?? "unknown";
+        PicketMetrics.incClassification(heuristic.classification, vendor);
+        if (heuristic.classification === "unsure") PicketMetrics.incUnsure(vendor);
+      } catch {}
       return heuristic;
     }
   }

@@ -2,6 +2,7 @@ import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
 import type { FilePatch, ValidationResult } from "@picket/shared";
 import { chatWithFallback, shouldUseFixLLM } from "./llm-client.js";
+import { PicketMetrics } from "./metrics.js";
 import { Project } from "ts-morph";
 import * as fs from "fs";
 import * as path from "path";
@@ -307,6 +308,14 @@ export class PatchValidator {
     }
 
     logger.info({ proposedFixId, passed: result.passed, issues: result.issues.length, status: newStatus }, "PatchValidator stored result");
+
+    // Phase 12: metrics — validator failure
+    try {
+      if (!result.passed) {
+        const vendor = breakingChange.symbol.split(".")[0]?.toLowerCase() ?? "unknown";
+        PicketMetrics.incValidatorFailure(vendor);
+      }
+    } catch {}
 
     return result;
   }

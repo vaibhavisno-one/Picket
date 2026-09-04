@@ -5,6 +5,7 @@ import { PatchValidator } from "./patch-validator.js";
 import type { FilePatch } from "@picket/shared";
 import { generateBranchName, generatePrTitle } from "@picket/shared";
 import type { Octokit } from "@octokit/rest";
+import { PicketMetrics } from "./metrics.js";
 
 export type DeliveryMode = "notify-only" | "auto-pr";
 
@@ -641,6 +642,18 @@ export class DeliveryEngine {
       { deliveryId: delivery.id, fixId: proposedFixId, mode: decision.effectiveMode, wasDowngraded: decision.wasDowngraded },
       "Delivery created"
     );
+
+    // Phase 12: metrics — delivery mode distribution & detection latency (if release available)
+    try {
+      const vendorForMetrics = (opts.vendorName ?? (opts.breakingChange as any)?.vendor ?? "unknown") as string;
+      PicketMetrics.incDelivery(decision.effectiveMode, vendorForMetrics);
+      // Detection latency: if breakingChange has release date, compute hours from release to delivery
+      const releaseAt = (fix.breakingChange as any)?.release?.releasedAt ?? (fix.breakingChange as any)?.createdAt;
+      if (releaseAt) {
+        const hours = (Date.now() - new Date(releaseAt).getTime()) / (1000 * 60 * 60);
+        PicketMetrics.observeDetectionLatency(hours, vendorForMetrics);
+      }
+    } catch {}
 
     // If no octokit or dryRun, return pending without GitHub
     if (!opts.octokit || opts.dryRun) {

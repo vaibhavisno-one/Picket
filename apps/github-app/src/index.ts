@@ -14,6 +14,8 @@ import {
   triggerDeliveryHandler,
   deliverPendingHandler,
 } from "./handlers/delivery.js";
+import { metricsHandler, metricsJsonHandler, alertsHandler, healthMetricsHandler } from "./handlers/metrics.js";
+import { queryAuditLogHandler, getRepositoryAuditHandler } from "./handlers/audit.js";
 import { registerCronJobs } from "./handlers/cron.js";
 
 config();
@@ -48,6 +50,13 @@ async function picketApp(app: Probot, options: ApplicationFunctionOptions) {
     router.post("/installations/:installationId/settings", updateInstallationModeHandler);
     router.post("/deliveries/:fixId/deliver", triggerDeliveryHandler);
     router.post("/repositories/:repositoryId/deliver-pending", deliverPendingHandler);
+    // Phase 12: Metrics / Monitoring & Audit
+    router.get("/metrics", metricsHandler);
+    router.get("/metrics.json", metricsJsonHandler);
+    router.get("/alerts", alertsHandler);
+    router.get("/health/metrics", healthMetricsHandler);
+    router.get("/audit", queryAuditLogHandler);
+    router.get("/repositories/:repositoryId/audit", getRepositoryAuditHandler);
   }
   // Event listeners
   // Installation events

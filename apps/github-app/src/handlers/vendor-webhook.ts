@@ -4,6 +4,8 @@ import { logger } from "../utils/logger.js";
 import crypto from "crypto";
 import { NotificationProcessor } from "../services/notification-processor.js";
 import { Octokit } from "@octokit/rest";
+import { PicketMetrics } from "../services/metrics.js";
+import { AuditService } from "../services/audit.js";
 
 function getVendorWebhookSecret(): string | undefined {
   return process.env.VENDOR_WEBHOOK_SECRET;
@@ -69,11 +71,14 @@ export async function vendorWebhookHandler(req: Request, res: Response) {
 
   if (!(await verifySignature(req))) {
     log.warn("Invalid signature");
+    PicketMetrics.incWebhookError("vendor_webhook_invalid_signature");
+    await AuditService.log("webhook_failed", "warn", "Vendor webhook invalid signature", { metadata: { reason: "invalid_signature" } });
     return res.status(401).json({ error: "Invalid signature" });
   }
 
   const payload = req.body as VendorWebhookPayload;
   log.info({ vendor: payload.vendor, version: payload.version, changes: payload.breakingChanges.length }, "Received vendor notification");
+  await AuditService.log("webhook_received", "info", `Vendor webhook ${payload.vendor} v${payload.version}`, { vendor: payload.vendor, metadata: { version: payload.version, changeCount: payload.breakingChanges.length } });
 
   try {
     const dbVendor = await db.vendor.findUnique({
@@ -106,6 +111,8 @@ export async function vendorWebhookHandler(req: Request, res: Response) {
     });
   } catch (error) {
     log.error({ error }, "Failed to process vendor webhook");
+    PicketMetrics.incWebhookError("vendor_webhook_processing_failed");
+    await AuditService.log("webhook_failed", "error", "Vendor webhook processing failed", { metadata: { error: String(error) } });
     return res.status(500).json({ error: "Internal server error" });
   }
 }
