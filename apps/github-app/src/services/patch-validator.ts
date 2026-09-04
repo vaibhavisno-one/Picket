@@ -608,11 +608,52 @@ export class PatchValidator {
     const tmpPath = path.join(tmpDir, `picket_validate_${Date.now()}_${path.basename(filePath)}`);
     try {
       fs.writeFileSync(tmpPath, content, "utf-8");
-      // Try python3 then python
-      const cmds = ["python3", "python"];
+
+      // Phase 10: try pyright first (type-aware), fallback to py_compile
+      const pyrightIssues: string[] = [];
+      let pyrightTried = false;
+      try {
+        const pyrightOut = execSync(`npx pyright --outputjson "${tmpPath}"`, { encoding: "utf-8", timeout: 10000, stdio: ["pipe", "pipe", "pipe"] });
+        pyrightTried = true;
+        const data = JSON.parse(pyrightOut);
+        const diags = (data.generalDiagnostics ?? []) as Array<{ message: string; severity: string; range: { start: { line: number } } }>;
+        for (const d of diags.slice(0, 5)) {
+          if (d.severity === "error") {
+            // Filter out missing import errors for vendor SDK not installed in sandbox (similar to TS)
+            if (d.message.includes("Import") && /(openai|anthropic|google)/i.test(d.message)) continue;
+            pyrightIssues.push(`pyright error in ${filePath}:${d.range?.start?.line ?? "?"} — ${d.message.slice(0, 200)}`);
+          }
+        }
+      } catch (e: any) {
+        // pyright not available or failed — will fallback to py_compile
+        const msg = e.stdout?.toString() ?? e.stderr?.toString() ?? e.message ?? "";
+        if (msg.includes("command not found") || msg.includes("not found")) {
+          // ignore
+        } else if (pyrightTried) {
+          // If pyright ran but produced JSON with errors, we already handled; if it threw with output, try to parse
+          try {
+            const out = e.stdout?.toString() ?? "";
+            if (out) {
+              const data = JSON.parse(out);
+              const diags = (data.generalDiagnostics ?? []) as Array<any>;
+              for (const d of diags.slice(0, 3)) {
+                if (d.severity === "error") pyrightIssues.push(`pyright error in ${filePath} — ${String(d.message).slice(0, 200)}`);
+              }
+            }
+          } catch {}
+        }
+      }
+
+      if (pyrightIssues.length > 0) {
+        issues.push(...pyrightIssues);
+        // Also run py_compile for syntax-only check as supplement
+      }
+
+      // Fallback / supplement: py_compile for syntax errors (fast, always available if python exists)
+      // Only run if pyright didn't already report syntax errors, or as additional check
       let lastErr: string | null = null;
       let success = false;
-      for (const cmd of cmds) {
+      for (const cmd of ["python3", "python"]) {
         try {
           execSync(`"${cmd}" -m py_compile "${tmpPath}"`, { stdio: "pipe", timeout: 5000 });
           success = true;
@@ -620,19 +661,37 @@ export class PatchValidator {
           break;
         } catch (e: any) {
           const stderr = e.stderr?.toString() ?? e.message ?? String(e);
-          // Check if command not found vs syntax error
           if (stderr.includes("command not found") || stderr.includes("not found") || e.status === 127) {
-            lastErr = null; // try next interpreter
+            lastErr = null;
             continue;
           }
           lastErr = stderr.slice(0, 500);
         }
       }
-      if (lastErr) {
+      if (lastErr && pyrightIssues.length === 0) {
         issues.push(`Python syntax error in ${filePath}: ${lastErr.slice(0, 300)}`);
-      } else if (!success && lastErr === null) {
-        // No python available — skip, don't fail validation for missing interpreter
-        // Log but not issue
+      } else if (!success && lastErr === null && pyrightIssues.length === 0) {
+        // No python and no pyright — skip
+      }
+
+      // Phase 10: also validate via LibCST parse (preserves formatting check)
+      try {
+        const libcstCheck = execSync(`python3 -c "import libcst; libcst.parse_module(open('${tmpPath}').read())"`, { timeout: 3000, stdio: "pipe" });
+        void libcstCheck;
+      } catch (e: any) {
+        const stderr = e.stderr?.toString() ?? e.message ?? "";
+        if (stderr.includes("ModuleNotFoundError") && stderr.includes("libcst")) {
+          // ignore if libcst not installed
+        } else if (stderr && !stderr.includes("command not found")) {
+          // LibCST parse error — already reported via py_compile/pyright, but we can add if no other issues
+          if (issues.length === 0 && stderr.includes("SyntaxError")) {
+            issues.push(`LibCST parse error in ${filePath}: ${stderr.slice(0, 300)}`);
+          }
+        } else {
+          try {
+            execSync(`python -c "import libcst; libcst.parse_module(open('${tmpPath}').read())"`, { timeout: 3000, stdio: "pipe" });
+          } catch {}
+        }
       }
     } catch (err: any) {
       issues.push(`Python syntax check failed for ${filePath}: ${err.message.slice(0, 200)}`);

@@ -19,5 +19,5 @@
       "@picket/db/*": ["packages/db/src/*"]
     }
   },
-  "exclude": ["node_modules", "**/dist", "**/.next", "apps/web"]
+  "exclude": ["node_modules", "**/dist", "**/.next", "apps/web", "apps/**/fixtures", "**/fixtures/**"]
 }

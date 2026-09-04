@@ -36,7 +36,12 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
+# Python for Phase 10: libcst (preserves formatting) + pyright (types)
+RUN apk add --no-cache python3 py3-pip
+RUN pip install --no-cache --break-system-packages libcst pyright
+
 COPY --from=builder /app/apps/github-app/dist ./dist
+COPY --from=builder /app/apps/github-app/src/utils/*.py ./dist/utils/
 COPY --from=builder /app/apps/github-app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages ./packages

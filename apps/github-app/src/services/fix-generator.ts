@@ -1,6 +1,7 @@
 import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
 import type { FilePatch, FixStatus, ValidationResult } from "@picket/shared";
+import { getLanguageFromPath } from "@picket/shared";
 import type { Octokit } from "@octokit/rest";
 import { chatWithFallback, shouldUseFixLLM } from "./llm-client.js";
 
@@ -377,12 +378,17 @@ export class FixGenerator {
 
       if (newContent !== oldContent) {
         const unifiedDiff = generateUnifiedDiff(filePath, oldContent, newContent);
+        const language = getLanguageFromPath(filePath) ?? undefined;
+        // Phase 10: use language adapter for formatting preservation (best-effort)
+        // For now heuristic newContent already preserves formatting via string replace; adapter will validate via libcst/ts-morph.
         patches.push({
           filePath,
           unifiedDiff,
           oldContent,
           newContent,
-        });
+          language: language as any,
+          adapter: language === "python" ? "libcst" : "ts-morph",
+        } as FilePatch);
       } else {
         // Even if heuristic produced no change, we still produce a patch with TODO comment for visibility
         // But for multi-file handling we prefer to skip unchanged files to keep patches minimal
@@ -398,12 +404,15 @@ export class FixGenerator {
       const oldContent = fileContents.get(firstFile) ?? "";
       const todo = `// TODO(Picket): breaking change '${symbol}' requires manual migration\n// Old: ${oldSigStr || "(unknown)"}\n// New: ${newSigStr || "(unknown)"}\n// Description: ${input.breakingChange.description ?? input.breakingChange.reason ?? ""}\n${oldContent}`;
       const unifiedDiff = generateUnifiedDiff(firstFile, oldContent, todo);
+      const language = getLanguageFromPath(firstFile) ?? undefined;
       patches.push({
         filePath: firstFile,
         unifiedDiff,
         oldContent,
         newContent: todo,
-      });
+        language: language as any,
+        adapter: "heuristic",
+      } as FilePatch);
     }
 
     const fileCount = patches.length;
