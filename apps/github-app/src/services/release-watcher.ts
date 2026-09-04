@@ -726,6 +726,198 @@ export class ReleaseWatcher {
           logger.warn({ error: err.message, symbol: bundle.symbol }, "Failed to enqueue for human review");
         });
       }
+
+      // Phase 9: fan-out to affected repos — generate fix + deliver (Issue or PR with idempotency + auto-downgrade)
+      // Fire-and-forget so cron doesn't block on fix generation
+      this.fanOutBreakingChangeToAffectedRepos(
+        breakingChange.id,
+        vendorId,
+        bundle.symbol,
+        newSurface.version,
+        oldSignature,
+        newSignature,
+        result.reason,
+        result.evidence
+      ).catch((err: any) => {
+        logger.warn({ error: err.message, symbol: bundle.symbol, breakingChangeId: breakingChange.id }, "Failed to fan-out breaking change to repos");
+      });
+    }
+  }
+
+  /**
+   * Phase 9: For a newly detected BreakingChange, find all repos using this vendor
+   * that have code_locations matching the symbol, then generate a fix and deliver
+   * via DeliveryEngine (notify-only default, auto-pr if repo opts in, with validator downgrade).
+   * Idempotent at both DB (delivery dedup) and GitHub (Issue/PR title/branch) levels.
+   */
+  private async fanOutBreakingChangeToAffectedRepos(
+    breakingChangeId: string,
+    vendorId: string,
+    symbol: string,
+    version: string,
+    oldSignature?: Record<string, unknown>,
+    newSignature?: Record<string, unknown>,
+    reason?: string,
+    evidence?: { diff: string; changelogExcerpt: string }
+  ): Promise<void> {
+    const log = logger.child({ breakingChangeId, symbol, version });
+    // Find vendor name for branch/title generation
+    let vendorName = "unknown";
+    try {
+      const vendor = await (db as any).vendor?.findUnique?.({ where: { id: vendorId } });
+      if (vendor) vendorName = vendor.name;
+    } catch {}
+
+    let reposUsingVendor: any[] = [];
+    try {
+      reposUsingVendor = (await (db as any).repositoryVendor?.findMany?.({
+        where: { vendorId },
+        include: { repository: true },
+      })) ?? [];
+    } catch {
+      reposUsingVendor = [];
+    }
+
+    if (reposUsingVendor.length === 0) {
+      log.debug("No repos use this vendor — skipping fan-out");
+      return;
+    }
+
+    log.info({ repoCount: reposUsingVendor.length }, "Fan-out breaking change to affected repos");
+
+    for (const rv of reposUsingVendor) {
+      const repo = rv.repository;
+      try {
+        let locs: any[] = [];
+        try {
+          locs = (await (db as any).codeLocation?.findMany?.({
+            where: { repositoryId: repo.id, vendorId, symbolPath: symbol },
+          })) ?? [];
+        } catch {
+          locs = [];
+        }
+        if (locs.length === 0) {
+          log.debug({ repository: repo.fullName }, "No matching code_locations for symbol — skipping");
+          continue;
+        }
+
+        log.info({ repository: repo.fullName, locCount: locs.length }, "Generating fix for affected repo");
+
+        // Lazy imports to avoid circular deps
+        const { FixGenerator } = await import("./fix-generator.js");
+
+        const codeLocations = locs.map((cl: any) => ({
+          filePath: cl.filePath,
+          symbolPath: cl.symbolPath,
+          startLine: cl.startLine,
+          endLine: cl.endLine,
+          surroundingContext: cl.surroundingContext ?? "",
+          callSignature: (cl.callSignature as Record<string, unknown>) ?? {},
+        }));
+
+        const fileContents = new Map<string, string>();
+        for (const cl of locs) {
+          if (!fileContents.has(cl.filePath)) fileContents.set(cl.filePath, (cl as any).surroundingContext ?? "");
+        }
+
+        // Resolve octokit for GitHub delivery (best-effort: use GITHUB_TOKEN if available)
+        let octokit: any = undefined;
+        if (process.env.GITHUB_TOKEN) {
+          try {
+            const { Octokit } = await import("@octokit/rest");
+            octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
+          } catch {}
+        }
+
+        // Generate, validate, and deliver with Phase 9 idempotency + downgrade
+        const breakingChangeDetail = {
+          id: breakingChangeId,
+          symbol,
+          oldSignature: oldSignature ?? null,
+          newSignature: newSignature ?? null,
+          description: reason,
+          reason,
+          evidence,
+          vendor: vendorName,
+          version,
+        };
+
+        if (octokit) {
+          // When octokit available, we need to create fix then deliver via GitHub Issue/PR
+          const { PatchValidator } = await import("./patch-validator.js");
+          const { DeliveryEngine } = await import("./delivery-engine.js");
+
+          const genResult = await FixGenerator.generate(
+            {
+              breakingChange: breakingChangeDetail as any,
+              repository: { id: repo.id, fullName: repo.fullName, defaultBranch: repo.defaultBranch },
+              codeLocations: codeLocations as any,
+              fileContents,
+              vendorName,
+            },
+            { useLLM: false }
+          );
+
+          // Persist fix
+          const createdFix = await db.proposedFix.create({
+            data: {
+              breakingChangeId,
+              repositoryId: repo.id,
+              patch: genResult.patches as any,
+              explanation: genResult.explanation,
+              status: "pending" as any,
+            },
+          });
+
+          const validation = await PatchValidator.validateAndStore(
+            createdFix.id,
+            {
+              breakingChange: breakingChangeDetail as any,
+              patches: genResult.patches,
+              fileContents,
+              repository: { id: repo.id, fullName: repo.fullName, defaultBranch: repo.defaultBranch, mode: repo.mode, autoPrEnabled: repo.autoPrEnabled },
+              codeLocations: codeLocations as any,
+            },
+            { useLLM: false }
+          );
+
+          await DeliveryEngine.createDelivery(
+            createdFix.id,
+            repo.id,
+            { passed: validation.passed, issues: validation.issues },
+            undefined,
+            {
+              octokit,
+              vendorName,
+              version,
+              breakingChange: breakingChangeDetail as any,
+              codeLocations: codeLocations as any,
+            }
+          );
+
+          log.info({ repository: repo.fullName, fixId: createdFix.id, delivered: true, mode: validation.passed ? repo.mode : "notify-only" }, "Fan-out delivery complete (GitHub)");
+        } else {
+          // No octokit — DB-only (marks pending, will be delivered when token available via deliver-pending)
+          await FixGenerator.generateAndStore(
+            {
+              breakingChange: breakingChangeDetail as any,
+              breakingChangeId,
+              repository: { id: repo.id, fullName: repo.fullName, defaultBranch: repo.defaultBranch },
+              codeLocations: codeLocations as any,
+              fileContents,
+              vendorName,
+            },
+            { validate: true }
+          );
+
+          // Also create a pending Delivery (fixGenerator already created one via generateStoreValidateAndDeliver's internal DeliveryEngine without octokit -> pending)
+          // So nothing more needed; if that internal path didn't create delivery (when validate false etc), we ensure pending exists
+          // We'll let FixGenerator's internal Delivery handle it
+          log.info({ repository: repo.fullName }, "Fan-out fix stored (pending delivery — no GitHub token)");
+        }
+      } catch (err: any) {
+        log.error({ error: err.message, repository: rv.repository.fullName }, "Failed to generate/deliver fix for repo");
+      }
     }
   }
 

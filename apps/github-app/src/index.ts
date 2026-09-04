@@ -7,6 +7,13 @@ import { healthCheckHandler } from "./handlers/health.js";
 import { queryCodeLocationsHandler } from "./handlers/code-location.js";
 import { vendorWebhookHandler, manualTriggerHandler } from "./handlers/vendor-webhook.js";
 import { vendorDashboardHandler, notificationDetailHandler, repositoryImpactsHandler } from "./handlers/vendor-dashboard.js";
+import {
+  updateRepositoryModeHandler,
+  getRepositoryModeHandler,
+  updateInstallationModeHandler,
+  triggerDeliveryHandler,
+  deliverPendingHandler,
+} from "./handlers/delivery.js";
 import { registerCronJobs } from "./handlers/cron.js";
 
 config();
@@ -33,6 +40,14 @@ async function picketApp(app: Probot, options: ApplicationFunctionOptions) {
     router.get("/vendor/:vendor/dashboard", vendorDashboardHandler);
     router.get("/vendor/notification/:notificationId", notificationDetailHandler);
     router.get("/repositories/:repositoryId/impacts", repositoryImpactsHandler);
+    // Phase 9: Delivery modes & mode switching
+    router.get("/repositories/:repositoryId/mode", getRepositoryModeHandler);
+    router.patch("/repositories/:repositoryId/mode", updateRepositoryModeHandler);
+    router.post("/repositories/:repositoryId/mode", updateRepositoryModeHandler);
+    router.patch("/installations/:installationId/settings", updateInstallationModeHandler);
+    router.post("/installations/:installationId/settings", updateInstallationModeHandler);
+    router.post("/deliveries/:fixId/deliver", triggerDeliveryHandler);
+    router.post("/repositories/:repositoryId/deliver-pending", deliverPendingHandler);
   }
   // Event listeners
   // Installation events

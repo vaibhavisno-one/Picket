@@ -134,8 +134,9 @@ export class FixQueue {
   /**
    * Phase 8: default processor with two-stage validation + auto-downgrade.
    * Generate fix, validate independently, then create Delivery with downgrade if needed.
+   * Phase 9: optionally pass octokit to create GitHub Issue / PR (notify-only vs auto-pr).
    */
-  static async defaultProcessor(item: FixQueueItem): Promise<void> {
+  static async defaultProcessor(item: FixQueueItem, opts: { octokit?: any } = {}): Promise<void> {
     const { FixGenerator } = await import("./fix-generator.js");
     const { PatchValidator } = await import("./patch-validator.js");
 
@@ -150,7 +151,7 @@ export class FixQueue {
       if (relevant.length === 0) continue;
 
       // Need breakingChangeId — try to find existing BreakingChange for this notification's vendor+symbol
-      // For manual mode, we synthesize via VendorRelease path; fallback to placeholder handling
+      // For manual mode, synthesize via VendorRelease + BreakingChange if needed so we can use real delivery pipeline
       let breakingChangeId: string | null = null;
       try {
         const recentRelease = await db.vendorRelease.findFirst({
@@ -164,6 +165,49 @@ export class FixQueue {
           if (bcRecord) breakingChangeId = bcRecord.id;
         }
       } catch {}
+
+      // Phase 9 manual-mode synthesis: if no BreakingChange found, create synthetic VendorRelease+BreakingChange for this manual notification
+      if (!breakingChangeId) {
+        try {
+          const vendor = await db.vendor.findUnique({ where: { id: item.vendorId } });
+          if (vendor) {
+            // Find or create a synthetic VendorRelease for manual notification version
+            const notification = (impact as any).notification ?? await db.vendorNotification.findUnique({ where: { id: impact.notificationId }, include: { vendor: true } });
+            const manualVersion = notification?.version ?? "manual";
+            let syntheticRelease = await db.vendorRelease.findFirst({
+              where: { vendorId: item.vendorId, version: manualVersion },
+            });
+            if (!syntheticRelease) {
+              syntheticRelease = await db.vendorRelease.create({
+                data: {
+                  vendorId: item.vendorId,
+                  version: manualVersion,
+                  tagName: `manual-${manualVersion}`,
+                  releasedAt: new Date(),
+                  changelogText: `Manual vendor notification for ${bc.symbol}`,
+                  rawData: { source: "manual", breakingChanges: item.breakingChanges } as any,
+                },
+              });
+            }
+            const syntheticBC = await db.breakingChange.create({
+              data: {
+                releaseId: syntheticRelease.id,
+                symbol: bc.symbol,
+                classification: "breaking",
+                confidence: 0.90,
+                reason: bc.description ?? `Manual breaking change for ${bc.symbol}`,
+                evidence: { diff: `Old: ${JSON.stringify(bc.oldSignature)} New: ${JSON.stringify(bc.newSignature)}`, changelogExcerpt: bc.description } as any,
+                oldSignature: bc.oldSignature as any,
+                newSignature: bc.newSignature as any,
+              },
+            });
+            breakingChangeId = syntheticBC.id;
+            logger.info({ impactId: item.impactId, symbol: bc.symbol, breakingChangeId }, "Created synthetic BreakingChange for manual mode (Phase 9)");
+          }
+        } catch (err: any) {
+          logger.warn({ error: err.message, symbol: bc.symbol }, "Failed to synthesize BreakingChange for manual mode — will fallback to dry-run");
+        }
+      }
 
       const codeLocsForFix = relevant.map((cl) => ({
         filePath: cl.filePath,
@@ -182,33 +226,83 @@ export class FixQueue {
 
       let fix: any;
       let validation: any = null;
+      // Resolve octokit for Phase 9 GitHub delivery (if GITHUB_TOKEN or opts.octokit)
+      let deliveryOctokit: any = opts.octokit;
+      if (!deliveryOctokit && process.env.GITHUB_TOKEN) {
+        try {
+          const { Octokit } = await import("@octokit/rest");
+          deliveryOctokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
+        } catch {}
+      }
 
       if (breakingChangeId) {
-        // Real path: generate, store, validate, deliver
-        const result = await FixGenerator.generateStoreValidateAndDeliver(
-          {
-            breakingChange: {
-              symbol: bc.symbol,
-              oldSignature: bc.oldSignature,
-              newSignature: bc.newSignature,
-              description: bc.description,
-              vendor: impact.notification.vendor.name,
-              version: impact.notification.version,
-            },
-            breakingChangeId,
-            repository: {
-              id: impact.repositoryId,
-              fullName: impact.repository.fullName,
-              defaultBranch: impact.repository.defaultBranch,
-            },
-            codeLocations: codeLocsForFix as any,
-            fileContents,
-            vendorName: impact.notification.vendor.name,
+        // Real path: generate, store, validate, deliver (Phase 9: optionally via GitHub)
+        // Try to generate with GitHub delivery if octokit available; fallback to DB-only
+        const genInput = {
+          breakingChange: {
+            symbol: bc.symbol,
+            oldSignature: bc.oldSignature,
+            newSignature: bc.newSignature,
+            description: bc.description,
+            vendor: impact.notification.vendor.name,
+            version: impact.notification.version,
           },
-          { validate: true }
-        );
-        fix = result.fix;
-        validation = result.validation;
+          breakingChangeId,
+          repository: {
+            id: impact.repositoryId,
+            fullName: impact.repository.fullName,
+            defaultBranch: impact.repository.defaultBranch,
+          },
+          codeLocations: codeLocsForFix as any,
+          fileContents,
+          vendorName: impact.notification.vendor.name,
+        };
+
+        if (deliveryOctokit) {
+          // Use FixGenerator to create fix + validation, then DeliveryEngine with octokit for Issue/PR
+          const { DeliveryEngine } = await import("./delivery-engine.js");
+          const genResult = await FixGenerator.generate(genInput as any, { useLLM: false });
+          // Persist fix (without auto-delivery) then deliver via GitHub
+          const { db: dbInner } = await import("@picket/db");
+          const createdFix = await dbInner.proposedFix.create({
+            data: {
+              breakingChangeId,
+              repositoryId: impact.repositoryId,
+              patch: genResult.patches as any,
+              explanation: genResult.explanation,
+              status: "pending" as any,
+            },
+          });
+          const { PatchValidator: PV2 } = await import("./patch-validator.js");
+          const validationRes = await PV2.validateAndStore(createdFix.id, {
+            breakingChange: genInput.breakingChange as any,
+            patches: genResult.patches,
+            fileContents,
+            repository: { id: impact.repositoryId, fullName: impact.repository.fullName, defaultBranch: impact.repository.defaultBranch, mode: impact.repository.mode, autoPrEnabled: impact.repository.autoPrEnabled },
+            codeLocations: codeLocsForFix as any,
+          }, { useLLM: false });
+          fix = await dbInner.proposedFix.findUnique({ where: { id: createdFix.id } });
+          validation = validationRes;
+
+          // Phase 9 delivery via GitHub (Issue or PR with idempotency)
+          const decision = PV2.getEffectiveDeliveryMode(impact.repository.mode as any, { passed: validationRes.passed, issues: validationRes.issues });
+          logger.info({ impactId: item.impactId, symbol: bc.symbol, fixId: fix.id, effectiveMode: decision }, "FixQueue delivering via GitHub (Phase 9)");
+          await DeliveryEngine.createDelivery(fix.id, impact.repositoryId, { passed: validationRes.passed, issues: validationRes.issues }, undefined, {
+            octokit: deliveryOctokit,
+            vendorName: impact.notification.vendor.name,
+            version: impact.notification.version,
+            breakingChange: genInput.breakingChange as any,
+            codeLocations: codeLocsForFix as any,
+          });
+        } else {
+          // No octokit — DB-only (backwards compat for tests without token)
+          const result = await FixGenerator.generateStoreValidateAndDeliver(
+            genInput as any,
+            { validate: true }
+          );
+          fix = result.fix;
+          validation = result.validation;
+        }
       } else {
         // Manual mode without BreakingChange FK: dry-run generate + validate without DB FK
         const genResult = await FixGenerator.generate(
