@@ -293,6 +293,8 @@ export class RepositoryService {
           for (const loc of locations) {
             const vendorInfo = activeVendorsMap[loc.vendor];
             if (vendorInfo) {
+              const lang = (loc as any).language ?? (filePath.endsWith(".py") ? "python" : "typescript");
+              const adapter = (loc as any).adapter ?? (lang === "python" ? "libcst" : "ts-morph");
               await db.codeLocation.create({
                 data: {
                   repositoryId: dbRepo.id,
@@ -304,6 +306,8 @@ export class RepositoryService {
                   symbolPath: loc.symbolPath,
                   callSignature: loc.callSignature,
                   surroundingContext: loc.surroundingContext,
+                  language: lang,
+                  adapter,
                 },
               });
             }

@@ -470,6 +470,8 @@ export class DependencyDetector {
         });
 
         for (const loc of allLocations) {
+          const lang = (loc as any).language ?? (loc.filePath?.endsWith(".py") ? "python" : "typescript");
+          const adapter = (loc as any).adapter ?? (lang === "python" ? "libcst" : "ts-morph");
           await tx.codeLocation.create({
             data: {
               repositoryId,
@@ -481,6 +483,8 @@ export class DependencyDetector {
               symbolPath: loc.symbolPath,
               callSignature: loc.callSignature,
               surroundingContext: loc.surroundingContext,
+              language: lang,
+              adapter,
             },
           });
         }

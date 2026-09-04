@@ -105,6 +105,9 @@ model CodeLocation {
   symbolPath         String
   callSignature      Json?
   surroundingContext String?
+  language           String? // Phase 10: typescript | javascript | python (language-agnostic)
+  adapter            String? // Phase 10: ts-morph | libcst
+  createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
   repository         Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   vendor             Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
@@ -112,6 +115,8 @@ model CodeLocation {
   @@index([repositoryId, vendorId])
   @@index([symbolPath])
   @@index([filePath])
+  @@index([language])
+  @@index([repositoryId, language])
 }
 
 model VendorNotification {
@@ -124,6 +129,9 @@ model VendorNotification {
   status      String               @default("pending")
   impacts     NotificationImpact[]
   vendor      Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, status])
+  @@index([status, receivedAt])
 }
 
 model NotificationImpact {
@@ -138,6 +146,8 @@ model NotificationImpact {
   repository     Repository         @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
   @@unique([notificationId, repositoryId])
+  @@index([status])
+  @@index([repositoryId, status])
 }
 
 model VendorRelease {
@@ -202,6 +212,8 @@ model ProposedFix {
   repository       Repository     @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
   @@index([repositoryId, status])
+  @@index([status])
+  @@index([breakingChangeId, status])
 }
 
 model Delivery {
@@ -219,6 +231,8 @@ model Delivery {
   repository        Repository  @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
 
   @@index([repositoryId, createdAt])
+  @@index([status])
+  @@index([mode, status])
 }
 
 model AuditLog {
