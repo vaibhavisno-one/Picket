@@ -1,17 +1,19 @@
 # Picket
 
-A GitHub App that automatically detects when LLM provider SDKs break your code — and helps you fix it.
+A GitHub App that automatically detects when the SDKs and packages your code depends on ship breaking changes — and helps you fix them.
+
+The private beta launches with AI provider SDKs (OpenAI, Anthropic, and Google Gemini) on a vendor-agnostic release-watching and AST pipeline built to cover more of your dependency stack.
 
 ## The Problem
 
-You're using OpenAI, Anthropic, or Google Gemini in production. They release a new SDK version. Your build breaks, your tests fail, and you're scrambling to figure out what changed.
+You're shipping production code on top of fast-moving SDKs. A vendor releases a new version. Your build breaks, your tests fail, and you're scrambling to figure out what changed.
 
-Picket watches for this. When a vendor releases a breaking change, Picket already knows every place in your codebase that calls their SDK. It can tell you exactly which files need attention — and eventually, it'll write the fix for you.
+Picket watches for this. When an upstream package ships a breaking change, Picket already knows every place in your codebase that calls its API. It can tell you exactly which files need attention and propose a validated fix for your team to review.
 
 ## How It Works
 
 **1. Install the GitHub App**
-Point it at your repos. Picket reads your `package.json`, `requirements.txt`, `pyproject.toml` — whatever you use — and detects which LLM SDKs you depend on.
+Point it at your repos. Picket reads your `package.json`, lockfiles, `requirements.txt`, and `pyproject.toml` — whatever you use — and detects which configured SDKs you depend on.
 
 **2. Picket maps your code**
 It scans your source files (TypeScript, JavaScript, Python) and builds a precise index of every SDK call site:
@@ -47,28 +49,12 @@ Each issue shows:
 - The exact lines that need changing
 - A proposed patch (validated before you see it)
 
-## Current State
-
-| Feature | Status |
-|---------|--------|
-| GitHub App install & webhook handling | ✅ |
-| Dependency detection (npm, pip, poetry, lockfiles) | ✅ |
-| Code location tracking (TS/JS via ts-morph, Python via ast) | ✅ |
-| Incremental rescans on push | ✅ |
-| Vendor webhook endpoint (HMAC-signed) | ✅ |
-| Manual admin trigger | ✅ |
-| Multi-repo fan-out & impact tracking | ✅ |
-| Vendor dashboard | ✅ |
-| Breaking change classification (LLM) | 🚧 Phase 5 |
-| API surface diffing (ground-truth signatures) | 🚧 Phase 5 |
-| Fix generation + validation (LLM agents) | 🚧 Phase 7-8 |
-| Auto-PR delivery (opt-in) | 🚧 Phase 9 |
 
 ## Quick Start
 
 ```bash
 # 1. Clone and install
-git clone https://github.com/yourorg/picket
+git clone https://github.com/vaibhavisno-one/picket
 cd picket
 npm install
 
@@ -87,6 +73,10 @@ npm run db:seed
 # 5. Run the app (with ngrok/smee for webhooks)
 npm run dev:github-app
 ```
+
+## Private beta
+
+The website's early-access form stores requests in Postgres. Set `BETA_ADMIN_TOKEN` on the web app, then use the operator commands in [`docs/BETA_RUNBOOK.md`](docs/BETA_RUNBOOK.md) to review and approve the first testers. Keep new installations in notify-only mode until each team has reviewed a real result.
 
 ## Testing a Vendor Notification
 
@@ -129,15 +119,15 @@ curl -X POST http://localhost:3000/vendor/webhook \
 └─────────────────────────────────────────────────────────────┘
 ```
 
-## Supported Vendors (Launch)
+## Supported SDKs (Private Beta)
 
-| Vendor | Package | Language |
-|--------|---------|----------|
-| OpenAI | `openai` | TS/JS, Python |
-| Anthropic | `@anthropic-ai/sdk` | TS/JS, Python |
-| Google Gemini | `@google/generative-ai` | TS/JS, Python |
+| Vendor | Packages | Language |
+|--------|----------|----------|
+| OpenAI | `openai` (npm / PyPI) | TS/JS, Python |
+| Anthropic | `@anthropic-ai/sdk` (npm), `anthropic` (PyPI) | TS/JS, Python |
+| Google Gemini | `@google/generative-ai` (npm), `google-generativeai` (PyPI) | TS/JS, Python |
 
-More vendors planned — the registry is extensible.
+The vendor registry is SDK-agnostic: each entry defines package names, a repo URL, and npm / PyPI / GitHub release sources. Support for additional npm and PyPI packages is prioritized from beta requests.
 
 ## Why Not Just Use Dependabot / Renovate?
 
@@ -152,12 +142,3 @@ Those tools tell you *that* a dependency updated. Picket tells you *what broke i
 - **Ground truth over changelogs** — we diff actual SDK signatures, not release notes.
 - **Two LLM passes** — one agent writes the fix, a second independent agent validates it.
 - **Human in the loop** — every change hits your review queue.
-
-## Roadmap
-
-- Phase 5: Changelog watching + API surface diffing (ground-truth signatures)
-- Phase 6: Breaking change classification (LLM + diff evidence)
-- Phase 7: Context-aware fix generation (full file context)
-- Phase 8: Independent patch validation (syntax, types, safety)
-- Phase 9: Auto-PR delivery (opt-in per repo)
-- Phase 10: Python + TS/JS parity, sandbox test execution

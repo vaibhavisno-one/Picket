@@ -54,6 +54,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://picket:picket@postgres:5432/picket?schema=public
+      BETA_ADMIN_TOKEN: ${BETA_ADMIN_TOKEN}
     ports:
       - "3001:3000"
     volumes:

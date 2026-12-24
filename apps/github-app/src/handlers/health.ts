@@ -1,4 +1,5 @@
 import { ProbotOctokit } from "probot";
+import { db } from "@picket/db";
 import { logger } from "../utils/logger.js";
 
 interface HealthResponse {
@@ -30,9 +31,8 @@ export async function healthCheckHandler(req: any, res: any) {
   }
 
   try {
-    // Check database connectivity (will implement when DB is set up)
-    // await db.$queryRaw`SELECT 1`;
-    checks.database = true; // Placeholder
+    await db.$queryRaw`SELECT 1`;
+    checks.database = true;
   } catch (error) {
     logger.warn({ error }, "Database health check failed");
   }

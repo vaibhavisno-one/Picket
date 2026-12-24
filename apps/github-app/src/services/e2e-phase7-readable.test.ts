@@ -190,7 +190,7 @@ client.chat.completions.create(
     const affected = simulatedCodeLocations.filter(l => payload.breakingChanges.some(bc => bc.symbol === l.symbolPath));
     console.log(`  Simulated NotificationImpact: ${affected.length} affected locations (batch fan-out to all repos using openai via RepositoryVendor)`);
     console.log(`  Metadata.matchingLocations would be:`, affected);
-    console.log(`  FixQueue.createFixQueueItems would enqueue 1 item per affected repo (in-memory, next BullMQ) — see fix-queue.ts:75`);
+    console.log(`  FixQueue.createFixQueueItems persists 1 job per affected repo before processing — see fix-queue.ts:75`);
 
     expect(affected.length).toBeGreaterThan(0);
     console.log("  ✓ Phase 4 PASS — vendor push → scan → affected vs no_matches (no_matches when 0 locs) tested in notification-processor");
@@ -398,7 +398,7 @@ client.chat.completions.create(
     console.log("Bug releases: 2 synthetic surfaces v3.0.0→v4.0.0 diff: 1 removed, 1 signature changed, 1 added");
     console.log("Fixes: 3 locations → 3 patches (per-file unifiedDiff) with chat.completions + prompt→messages");
     console.log("Heuristic: deterministic, no API key needed for CI; LLM strongest tier (o1/Opus) gated");
-    console.log("Known deferred (not blocking Beta): yarn pnpm custom, PEP621, GitHub source stub, FixQueue BullMQ");
+    console.log("Known deferred (not blocking Beta): yarn pnpm custom, PEP621, GitHub source stub, scheduled queue retries");
     console.log("=".repeat(80) + "\n");
   });
 });

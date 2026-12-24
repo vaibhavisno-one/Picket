@@ -76,6 +76,14 @@ export class NotificationProcessor {
         await this.scanRepositoryForBreakingChanges(impact.id, payload, notification.vendorId);
       }
 
+      // Queue affected repositories after the scan. Jobs are persisted before
+      // processing so a restart does not silently drop a beta notification.
+      const { FixQueue } = await import("./fix-queue.js");
+      const queued = await FixQueue.createFixQueueItems(notificationId);
+      if (queued > 0) {
+        await FixQueue.processQueueWithValidation({ octokit: this.octokit });
+      }
+
       await db.vendorNotification.update({
         where: { id: notificationId },
         data: { processedAt: new Date(), status: "completed" },

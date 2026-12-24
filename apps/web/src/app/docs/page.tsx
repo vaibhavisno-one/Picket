@@ -11,10 +11,11 @@ const TOC: TocItem[] = [
   { id: "quick-start", label: "Quick start" },
   { id: "architecture", label: "How Picket watches" },
   { id: "installation", label: "Installation", indent: false },
-  { id: "changelog-watcher", label: "Changelog watcher" },
-  { id: "auto-fix", label: "Auto-fix & PR" },
+  { id: "changelog-watcher", label: "Release watcher" },
+  { id: "auto-fix", label: "Fix & validation" },
   { id: "supported-sdks", label: "Supported SDKs" },
   { id: "configuration", label: "Configuration" },
+  { id: "self-hosting", label: "Self-hosting" },
   { id: "faq", label: "FAQ & Troubleshooting" },
 ];
 
@@ -46,8 +47,8 @@ export default function DocsPage() {
   const activeLabel = TOC.find((t) => t.id === activeId)?.label ?? TOC[0].label;
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-zinc-100">
-      <motion.div style={{ scaleX }} className="fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-gradient-to-r from-green-500 via-emerald-400 to-indigo-400" />
+    <div className="min-h-screen bg-[#120f17] text-[#f6f4f8]">
+      <motion.div style={{ scaleX }} className="fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-gradient-to-r from-[#7241b5] via-[#d6b8fc] to-[#8b5cf6]" />
 
       <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
         <div className="flex gap-8 pt-8 pb-28 lg:pt-10">
@@ -55,14 +56,14 @@ export default function DocsPage() {
           <aside className="hidden lg:block w-[260px] shrink-0">
             <div className="sticky top-[88px] h-[calc(100vh-100px)] overflow-y-auto no-scrollbar pr-2">
               <div className="mb-6">
-                <p className="px-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Documentation</p>
+                <p className="px-3 text-[11px] font-semibold uppercase tracking-widest text-[#9d95a8]">Documentation</p>
                 <h2 className="px-3 mt-1 text-sm font-semibold text-white">Picket Docs</h2>
-                <p className="px-3 mt-1 text-xs leading-5 text-zinc-500">Everything you need to keep your SDKs self-healing.</p>
+                <p className="px-3 mt-1 text-xs leading-5 text-[#9d95a8]">How Picket watches package releases and maps breaking changes to your code.</p>
               </div>
 
               <nav className="space-y-6">
                 <div>
-                  <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Getting started</p>
+                  <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-[#9d95a8]">Getting started</p>
                   <div className="space-y-1">
                     {TOC.slice(0, 4).map((item) => (
                       <SidebarLink key={item.id} item={item} active={activeId === item.id} />
@@ -70,7 +71,7 @@ export default function DocsPage() {
                   </div>
                 </div>
                 <div>
-                  <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Core concepts</p>
+                  <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-[#9d95a8]">Core concepts</p>
                   <div className="space-y-1">
                     {TOC.slice(4, 7).map((item) => (
                       <SidebarLink key={item.id} item={item} active={activeId === item.id} />
@@ -78,7 +79,7 @@ export default function DocsPage() {
                   </div>
                 </div>
                 <div>
-                  <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Reference</p>
+                  <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-widest text-[#9d95a8]">Reference</p>
                   <div className="space-y-1">
                     {TOC.slice(7).map((item) => (
                       <SidebarLink key={item.id} item={item} active={activeId === item.id} />
@@ -87,10 +88,10 @@ export default function DocsPage() {
                 </div>
               </nav>
 
-              <div className="mt-8 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+              <div className="mt-8 rounded-2xl border border-[#36313c] bg-[#1b1820] p-4">
                 <p className="text-sm font-medium text-white">Need help?</p>
-                <p className="mt-1 text-xs leading-5 text-zinc-400">Join Discord or open a GitHub discussion — we reply within hours.</p>
-                <a href="#" className="mt-3 inline-flex rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 hover:bg-zinc-100">Ask community →</a>
+                <p className="mt-1 text-xs leading-5 text-[#bcb6c4]">Email the Picket team — we usually reply within a day.</p>
+                 <a href="mailto:hello@picket.dev?subject=Picket%20support" className="btn-primary mt-3 px-3.5 py-1.5 text-xs">Contact support →</a>
               </div>
             </div>
           </aside>
@@ -100,12 +101,15 @@ export default function DocsPage() {
             {/* mobile top bar */}
             <div className="flex items-center justify-between gap-4 lg:hidden mb-6">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Docs</p>
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#9d95a8]">Docs</p>
                 <h1 className="text-lg font-semibold text-white">Picket Documentation</h1>
               </div>
               <button
+                type="button"
                 onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-300"
+                aria-label={mobileSidebarOpen ? "Close documentation navigation" : "Open documentation navigation"}
+                aria-expanded={mobileSidebarOpen}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#36313c] bg-[#1b1820] text-[#d9d3e0]"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>
@@ -117,7 +121,7 @@ export default function DocsPage() {
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
-                  className="lg:hidden mb-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-4"
+                  className="lg:hidden mb-6 rounded-2xl border border-[#36313c] bg-[#1b1820] p-4"
                 >
                   <nav className="grid gap-1">
                     {TOC.map((item) => (
@@ -125,7 +129,7 @@ export default function DocsPage() {
                         key={item.id}
                         href={`#${item.id}`}
                         onClick={() => setMobileSidebarOpen(false)}
-                        className={`rounded-lg px-3 py-2 text-sm ${activeId === item.id ? "bg-white text-zinc-900 font-medium" : "text-zinc-400 hover:text-white hover:bg-zinc-800"}`}
+                        className={`rounded-lg px-3 py-2 text-sm ${activeId === item.id ? "bg-[#d6b8fc] text-[#120f17] font-medium" : "text-[#bcb6c4] hover:text-white hover:bg-[#26222d]"}`}
                       >
                         {item.label}
                       </a>
@@ -135,75 +139,86 @@ export default function DocsPage() {
               )}
             </AnimatePresence>
 
-            <article className="prose prose-invert max-w-none prose-zinc">
+            <article className="prose prose-invert max-w-none prose-zinc [--tw-prose-body:#d9d3e0] [--tw-prose-headings:#f6f4f8] [--tw-prose-links:#d6b8fc]">
               {/* Header */}
               <div className="not-prose mb-10">
-                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse-dot" />
-                  Updated for Picket v0.8 · OpenAI SDK v4 ready
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#d6b8fc]/25 bg-[#d6b8fc]/10 px-3 py-1 text-xs font-medium text-[#e3d2fb]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#d6b8fc] animate-pulse-dot" />
+                  Private beta · Notify-only by default
                 </div>
                 <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Introduction</h1>
-                <p className="mt-3 text-[15px] leading-7 text-zinc-400">
-                  Picket is the self-healing dependency bot. It watches vendor changelogs, maps breaks to your actual call sites, and opens a passing PR before the deprecation hits production.
+                <p className="mt-3 text-[15px] leading-7 text-[#bcb6c4]">
+                  Picket watches the SDKs and packages your repository depends on, diffs real upstream API surfaces, maps
+                  breaking changes to the call sites in your code, and delivers a validated fix to GitHub for your team to review.
+                  The private beta launches with AI SDKs on a vendor-agnostic pipeline.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <a href="#quick-start" className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-900 hover:bg-zinc-100">Quick start →</a>
-                  <a href="#architecture" className="rounded-full border border-zinc-800 bg-zinc-900 px-5 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800">How it works</a>
+                  <a href="#quick-start" className="btn-primary px-5 py-2.5 text-sm">Quick start →</a>
+                  <a href="#architecture" className="btn-secondary px-5 py-2.5 text-sm">How it works</a>
                 </div>
               </div>
 
               <Section id="introduction" title="Introduction" kicker="Why Picket?">
                 <p>
-                  LLM SDKs move fast and break quietly. A minor version bumps a method name, renames a parameter, or changes an auth header — and your production jobs start failing at 2am while the changelog sits unread in a GitHub release tab.
+                  SDKs move fast and break quietly — and that problem is not limited to AI. A minor version bumps a method
+                  name, renames a parameter, moves an endpoint, or changes an auth header, and your production jobs start
+                  failing at 2am while the changelog sits unread in a GitHub release tab.
                 </p>
                 <p>
-                  Picket solves this by doing what no human wants to do: read every changelog, every day, and diff it against your repository&apos;s real usage. When a breaking change matches code you actually ship, Picket generates the smallest possible fix, runs your tests in a sandbox, and opens a PR that a reviewer can merge in seconds.
+                  Picket solves this by watching published package releases, diffing real API surfaces against your indexed
+                  call sites, generating the smallest patch, and validating it before anything reaches your team.
+                  New repositories start in notify-only mode: a single reviewable GitHub Issue, with auto-PR an
+                  explicit opt-in.
                 </p>
-                <Callout type="info" title="Zero LLM dependency">
-                  Ironically, none of Picket&apos;s core pipeline needs an LLM to run. The watcher, parser, code-mod, and PR creator work on deterministic AST transforms. LLM assistance is an optional reviewer, not the engine.
+                <Callout type="info" title="Built for more than AI SDKs">
+                  The release watcher, vendor registry, and AST code index are vendor-agnostic. The private beta launch
+                  set covers OpenAI, Anthropic, and Google Gemini; additional npm and PyPI packages are added by demand.
+                </Callout>
+                <Callout type="tip" title="Deterministic where it counts">
+                  The release diff, AST indexing, and five-check patch validator are deterministic. LLM assistance is
+                  used for classification fallback, patch drafting, and an independent second opinion — never as a
+                  silent auto-merge.
                 </Callout>
               </Section>
 
-              <Section id="quick-start" title="Quick start" kicker="5 minutes to green">
-                <p>Install the GitHub App, pick repos, and watch the first fix land automatically.</p>
+              <Section id="quick-start" title="Quick start" kicker="5 minutes to first result">
+                <p>
+                  Request early access, install the GitHub App on a single repository that uses a supported SDK, and
+                  review the first result in GitHub.
+                </p>
                 <Steps
                   steps={[
-                    { title: "Install the GitHub App", desc: "Go to github.com/apps/picket-bot → Install → select repositories that use OpenAI, Anthropic, Google, etc." },
-                    { title: "Grant read & PR access", desc: "Picket needs contents:read and pull-requests:write. No secrets, no webhook payload beyond push & release events." },
-                    { title: "Wait for a break", desc: "We backfill the last 30 days of changelogs instantly. If your repo already uses a deprecated API, you’ll get a PR within minutes." },
+                    { title: "Request beta access", desc: "We approve a small first cohort by hand so every team gets setup help. Approved teams receive a /beta onboarding link." },
+                    { title: "Install the GitHub App", desc: "Select repositories that use a supported SDK — OpenAI, Anthropic, or Google Gemini in the beta. No YAML or personal token is required." },
+                    { title: "Review the first result", desc: "Picket indexes the selected default branch and reports an affected call site when a supported breaking change matches your code." },
                   ]}
                 />
                 <CodeBlock lang="bash" code={`# No config file. No CI edit.
-# But you can optionally add .picket.yml
-
-ignore:
-  - vendor: "openai"
-    version: "<4.0.0"
-
-notify:
-  slack: "#sdk-updates"`} />
+# Picket indexes the default branch on install and on push,
+# then keeps the call-site index current incrementally.`} />
               </Section>
 
               <Section id="architecture" title="How Picket watches" kicker="Pipeline">
                 <p>The pipeline is intentionally boring and reliable — four stages, each with a clear contract:</p>
                 <div className="not-prose grid gap-3 my-6">
                   {[
-                    { n: "01", title: "Watcher", desc: "Polls RSS, GitHub Releases, and vendor docs every 15 min. Normalizes to a structured Break object." },
-                    { n: "02", title: "Mapper", desc: "Clones your default branch shallow, builds an import graph, and flags files that touch a broken symbol." },
-                    { n: "03", title: "Fixer", desc: "Runs codemods + minimal AST rewrites preserving your formatting, imports, and style." },
-                    { n: "04", title: "PR", desc: "Opens a branch picket/openai-v4-xxx with a description, test plan, and green CI before you wake up." },
+                    { n: "01", title: "Release watcher", desc: "Polls npm, PyPI, and GitHub Releases, extracts API surfaces from published tarballs and wheels, and classifies breaking changes with heuristics plus an LLM fallback." },
+                    { n: "02", title: "Code location index", desc: "ts-morph and Python AST adapters index SDK call sites into Postgres. Push rescans are incremental via compareCommits; full rescans only run when a manifest changes." },
+                    { n: "03", title: "Fix generator + validator", desc: "Language adapters rewrite affected call sites. Five checks — apply, syntax, safety, tests, and an independent second model opinion — validate every patch." },
+                    { n: "04", title: "Delivery engine", desc: "Delivers a reviewable GitHub Issue in notify-only mode, or opens a PR when auto-PR is explicitly enabled. Validation failures downgrade to notify-only." },
                   ].map((s) => (
-                    <div key={s.n} className="flex gap-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-xs font-bold text-zinc-900">{s.n}</span>
+                    <div key={s.n} className="flex gap-4 rounded-xl border border-[#36313c] bg-[#1b1820] p-4">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d6b8fc]/15 text-xs font-bold text-[#d6b8fc] ring-1 ring-[#d6b8fc]/25">{s.n}</span>
                       <div>
                         <p className="text-sm font-semibold text-white">{s.title}</p>
-                        <p className="text-sm leading-6 text-zinc-400">{s.desc}</p>
+                        <p className="text-sm leading-6 text-[#bcb6c4]">{s.desc}</p>
                       </div>
                     </div>
                   ))}
                 </div>
-                <Callout type="tip" title="Deterministic by design">
-                  Every fix is a pure function of (break + repo snapshot). Re-running on the same commit yields byte-identical diffs — perfect for review and revert.
+                <Callout type="tip" title="Deterministic where it counts">
+                  Release diffing, AST indexing, and validator checks are deterministic. LLM assistance is used for
+                  classification fallback, patch drafting, and an independent second opinion — never as a silent auto-merge.
                 </Callout>
               </Section>
 
@@ -211,95 +226,113 @@ notify:
                 <p>Picket is distributed as a GitHub App to avoid token handling.</p>
                 <h3>Permissions</h3>
                 <ul>
-                  <li><strong className="text-zinc-200">Contents: read</strong> — to read your SDK usage</li>
-                  <li><strong className="text-zinc-200">Pull requests: write</strong> — to open and update fix PRs</li>
-                  <li><strong className="text-zinc-200">Checks: read</strong> — to wait for CI green before marking ready</li>
+                  <li><strong className="text-[#ece8f1]">Contents: read</strong> — to read your SDK usage</li>
+                  <li><strong className="text-[#ece8f1]">Issues: write</strong> — to deliver notify-only reports</li>
+                  <li><strong className="text-[#ece8f1]">Pull requests: write</strong> — only used once your team opts into auto-PR</li>
                 </ul>
-                <CodeBlock lang="bash" code={`# Self-hosted alternative (Docker)
-docker run -p 3000:3000 \\
-  -e GITHUB_APP_ID=... \\
-  -e GITHUB_PRIVATE_KEY=... \\
-  ghcr.io/picket/bot:latest`} />
+                <CodeBlock lang="bash" code={`# Self-hosted quick start (Postgres + GitHub App)
+docker compose up -d postgres
+npm install
+npm run db:generate
+npm run db:push
+npm run dev:github-app`} />
               </Section>
 
-              <Section id="changelog-watcher" title="Changelog watcher" kicker="The firehose">
-                <p>We don&apos;t trust a single feed. Watcher merges:</p>
+              <Section id="changelog-watcher" title="Release watcher" kicker="Signature diffs">
+                <p>We don&apos;t trust release notes. The watcher polls:</p>
                 <ul>
-                  <li>GitHub Releases (openai/openai-python, anic etc.)</li>
-                  <li>Vendor changelog pages (platform.openai.com/changelog)</li>
-                  <li>npm / PyPI version diffs for signature changes</li>
+                  <li>npm and PyPI for new package versions of configured SDKs</li>
+                  <li>GitHub Releases for configured SDK repositories</li>
+                  <li>HMAC-signed vendor webhooks for changes pushed directly to Picket</li>
                 </ul>
-                <p>Each break is classified: <code>breaking</code> vs <code>minor</code> vs <code>deprecation_notice</code>. Only breaks that intersect your code open a PR; the rest are logged silently.</p>
-                <div className="not-prose rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Example break object</p>
+                <p>
+                  Each release&apos;s API surface is extracted from the published tarball or wheel and diffed against the
+                  previous release. Changes are classified as <code>breaking</code>, <code>minor</code>, or{" "}
+                  <code>deprecation_notice</code> using heuristics plus an LLM fallback, and every decision is audit-logged.
+                  Only breaks that intersect your indexed call sites surface in your repository.
+                </p>
+                <div className="not-prose rounded-xl border border-[#36313c] bg-[#1b1820] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-[#9d95a8]">Example break record</p>
                   <CodeBlock lang="json" code={`{
   "vendor": "openai",
-  "version": "4.0.0",
+  "package": "openai",
+  "version": "6.29.0",
   "kind": "breaking",
-  "symbol": "completions.create",
-  "replacement": "chat.completions.create",
-  "confidence": 0.98
+  "symbol": "chat.completions.create",
+  "change": "parameter renamed: model -> model_name",
+  "confidence": 0.94
 }`} />
                 </div>
               </Section>
 
-              <Section id="auto-fix" title="Auto-fix & PR" kicker="The payoff">
-                <p>When a break is real, the Fixer:</p>
+              <Section id="auto-fix" title="Fix generation & validation" kicker="The payoff">
+                <p>When a break matches your code, Picket:</p>
                 <ol>
-                  <li>Parses your repo with tree-sitter + per-language AST</li>
-                  <li>Rewrites call sites preserving comments & formatting (via dprint/biome when available)</li>
-                  <li>Runs <code>npm test</code> / <code>pytest</code> detection heuristics in a micro-VM</li>
-                  <li>Commits with a conventional message: <code>fix(sdk): migrate to openai v4 …</code></li>
+                  <li>Maps the changed symbol to indexed call sites with ts-morph or Python AST adapters</li>
+                  <li>Rewrites only the affected call sites, preserving comments and surrounding formatting</li>
+                  <li>Runs five validator checks: patch applies cleanly, syntax parses, diff stays scoped, existing tests are detected, and an independent second model opinion</li>
+                  <li>Delivers a validated diff — a reviewable Issue by default, or an opt-in PR when auto-PR is enabled</li>
                 </ol>
-                <div className="not-prose rounded-xl border border-zinc-800 bg-[#111113] overflow-hidden">
-                  <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2">
-                    <span className="text-xs text-zinc-500">PR preview</span>
-                    <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-300 ring-1 ring-green-500/20">● Open</span>
+                <div className="not-prose rounded-xl border border-[#36313c] bg-[#151219] overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-[#36313c] px-4 py-2">
+                    <span className="text-xs text-[#9d95a8]">Proposed patch preview</span>
+                    <span className="rounded-full bg-[#7ee2b8]/15 px-2 py-0.5 text-xs font-semibold text-[#9be8c7] ring-1 ring-[#7ee2b8]/20">● Validated</span>
                   </div>
                   <div className="p-4 font-mono text-xs leading-6">
-                    <div className="text-zinc-500"> fix(sdk): migrate to openai v4 chat completions API</div>
-                    <div className="mt-2 text-red-300 bg-red-500/10 px-2">- resp = client.completions.create(...)</div>
-                    <div className="text-emerald-300 bg-emerald-500/10 px-2">+ resp = client.chat.completions.create(...)</div>
-                    <div className="mt-2 text-zinc-500">✓ Tests pass · 2 files changed · ready for one-click merge</div>
+                    <div className="text-[#9d95a8]">fix(sdk): migrate openai chat.completions model → model_name</div>
+                    <div className="mt-2 text-[#ffb3be] bg-[#ff8a9a]/10 px-2">-   model=model,</div>
+                    <div className="text-[#8fe3c0] bg-[#7ee2b8]/10 px-2">+   model_name=model,</div>
+                    <div className="mt-2 text-[#9d95a8]">✓ 5 / 5 checks passed · second opinion attached · human review required</div>
                   </div>
                 </div>
               </Section>
 
               <Section id="supported-sdks" title="Supported SDKs" kicker="Vendors">
-                <p>Live today, expanding by demand:</p>
+                <p>
+                  The private beta launches with these three SDKs on a vendor-agnostic pipeline. Each vendor is a registry
+                  entry with package names, repository URL, and npm / PyPI / GitHub release sources — so support extends
+                  to other packages without rearchitecting the watcher.
+                </p>
                 <div className="not-prose grid gap-3 sm:grid-cols-2">
-                  <VendorCard name="OpenAI" status="live" note="Python & Node — GA" />
-                  <VendorCard name="Anthropic" status="soon" note="SDK v0.27+ · in dev" />
-                  <VendorCard name="Google AI" status="soon" note="Generative AI SDK" />
-                  <VendorCard name="Mistral / Cohere / Groq" status="roadmap" note="Vote via waitlist" />
+                  <VendorCard name="OpenAI" status="live" note="openai on npm & PyPI · TS/JS + Python" />
+                  <VendorCard name="Anthropic" status="live" note="@anthropic-ai/sdk (npm) · anthropic (PyPI)" />
+                  <VendorCard name="Google Gemini" status="live" note="@google/generative-ai · google-generativeai" />
+                  <VendorCard name="Other npm / PyPI SDKs" status="on request" note="Mistral, Stripe, Pydantic and others prioritized by beta demand" />
                 </div>
+                <Callout type="tip" title="Need a package that is not listed?">
+                  Tell us which SDK or package keeps breaking your build in the beta request form. It counts directly
+                  toward what the registry supports next.
+                </Callout>
               </Section>
 
               <Section id="configuration" title="Configuration" kicker="Optional">
-                <p>Picket works with zero config, but you can drop a <code>.picket.yml</code> at repo root:</p>
-                <CodeBlock lang="yaml" code={`# .picket.yml
-ignore:
-  - path: "legacy/**"
-  - vendor: "openai"
-    symbol: "completions.*"
+                <p>
+                  Picket works with zero config. Delivery starts in notify-only mode on every repository, and auto-PR
+                  is enabled per repository only after your team opts in. Ask us in the beta if you need custom ignore
+                  paths for a monorepo.
+                </p>
+                <Callout type="info" title="Notify-only by default">
+                  Validation failures automatically downgrade a requested PR to a notify-only Issue, so a broken patch
+                  never lands as a pull request.
+                </Callout>
+              </Section>
 
-pr:
-  draft: false
-  labels: ["picket", "automated"]
-  reviewers: ["@backend-team"]`} />
-                <p className="text-sm text-zinc-500">No DSL to learn. Every key is optional.</p>
+              <Section id="self-hosting" title="Self-hosting" kicker="For teams that need control">
+                <p>Run the GitHub App yourself when your organization needs its own deployment boundary. The application uses Postgres for durable state and receives GitHub events through the configured webhook URL.</p>
+                <CodeBlock lang="bash" code={`docker compose up -d postgres\nnpm install\nnpm run db:generate\nnpm run db:push\nnpm run dev:github-app`} />
+                <p>Copy <code>.env.example</code> from the GitHub App package, add your GitHub App credentials and <code>DATABASE_URL</code>, then expose the webhook endpoint through your preferred HTTPS tunnel or deployment.</p>
               </Section>
 
               <Section id="faq" title="FAQ & Troubleshooting" kicker="Help">
-                <Faq q="Will Picket spam me with PRs?" a="No. We batch breaks per vendor release. One release → at most one PR per repo. Minor releases that don’t touch your code never notify." />
-                <Faq q="Can I self-host?" a="Yes — the bot is a Docker image + GitHub App manifest. Watcher + Fixer are stateless; only queue + cache need Postgres + Redis." />
-                <Faq q="What if the fix is wrong?" a="PRs are draft until tests pass. Reviewers can close or comment 'picket:ignore v4.0.0' to silence a vendor/version forever." />
-                <Faq q="Does it support private changelogs?" a="Not yet — but you can point Picket at an internal release feed via config.watcher.customFeed." />
+                 <Faq q="Will Picket spam me with PRs?" a="No. New repositories start in notify-only mode, so Picket opens a reviewable GitHub Issue instead of a PR. Auto-PR is opt-in per repository after your team has reviewed a real result." />
+                 <Faq q="What does Picket need access to?" a="The GitHub App requests repository metadata, source contents, issues, and (only if you enable auto-PR) pull requests so it can find usage and deliver a reviewable change. Access is scoped to the repositories you select." />
+                 <Faq q="What if the fix is wrong?" a="Treat every result as a proposed change: review the diff and run your normal checks before merging. You can close an Issue or pull request without changing your default branch." />
+                 <Faq q="Why did I not get a result?" a="Confirm that the repository is selected, the SDK is on the supported list, the code is on the default branch, and the dependency or call site was indexed. Ask us to add the package if it is not in the registry yet." />
               </Section>
 
-              <div className="not-prose mt-12 flex flex-wrap gap-3 border-t border-zinc-800 pt-8">
-                <Link href="/" className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-zinc-900">Back to home →</Link>
-                <Link href="/blogs" className="rounded-full border border-zinc-800 bg-zinc-900 px-5 py-2.5 text-sm font-medium text-zinc-200">Read blog</Link>
+              <div className="not-prose mt-12 flex flex-wrap gap-3 border-t border-[#36313c] pt-8">
+                <Link href="/" className="btn-primary px-5 py-2.5 text-sm">Back to home →</Link>
+                <Link href="/blogs" className="btn-secondary px-5 py-2.5 text-sm">Read blog</Link>
               </div>
             </article>
           </main>
@@ -307,24 +340,24 @@ pr:
           {/* Right sticky mini meta - desktop xl */}
           <aside className="hidden xl:block w-[220px] shrink-0">
             <div className="sticky top-[88px] space-y-4">
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">On this page</p>
+              <div className="rounded-2xl border border-[#36313c] bg-[#1b1820] p-4">
+                <p className="text-xs font-semibold uppercase tracking-widest text-[#9d95a8]">On this page</p>
                 <div className="mt-3 space-y-1">
                   {TOC.map((item) => (
                     <a
                       key={item.id}
                       href={`#${item.id}`}
-                      className={`block rounded-lg px-2.5 py-1.5 text-sm transition-colors ${activeId === item.id ? "bg-zinc-800 text-white font-medium" : "text-zinc-500 hover:text-zinc-300"}`}
+                      className={`block rounded-lg px-2.5 py-1.5 text-sm transition-colors ${activeId === item.id ? "bg-[#26222d] text-white font-medium" : "text-[#9d95a8] hover:text-[#d9d3e0]"}`}
                     >
                       {item.label}
                     </a>
                   ))}
                 </div>
               </div>
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-                <p className="text-sm font-medium text-white">Edit this page</p>
-                <p className="mt-1 text-xs text-zinc-500">Found a typo? PRs welcome.</p>
-                <a href="#" className="mt-3 inline-flex text-xs font-semibold text-emerald-400 hover:text-emerald-300">Open on GitHub →</a>
+              <div className="rounded-2xl border border-[#36313c] bg-[#1b1820] p-4">
+                <p className="text-sm font-medium text-white">Need another SDK?</p>
+                <p className="mt-1 text-xs leading-5 text-[#9d95a8]">Tell us which package keeps breaking your build.</p>
+                <Link href="/#enquire" className="mt-3 inline-flex text-xs font-semibold text-[#d6b8fc] hover:text-white">Request an SDK →</Link>
               </div>
             </div>
           </aside>
@@ -341,27 +374,27 @@ function SidebarLink({ item, active }: { item: TocItem; active: boolean }) {
   return (
     <a
       href={`#${item.id}`}
-      className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${active ? "bg-zinc-800 text-white font-medium" : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"}`}
+      className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${active ? "bg-[#26222d] text-white font-medium" : "text-[#bcb6c4] hover:bg-[#1b1820] hover:text-[#ece8f1]"}`}
     >
       <span className={item.indent ? "pl-4" : ""}>{item.label}</span>
-      {active && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+      {active && <span className="h-1.5 w-1.5 rounded-full bg-[#d6b8fc]" />}
     </a>
   );
 }
 
 function Section({ id, title, kicker, children }: { id: string; title: string; kicker?: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-24 border-t border-zinc-900 pt-10 mt-10 first:mt-0 first:border-t-0 first:pt-0">
-      {kicker && <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">{kicker}</p>}
+    <section id={id} className="scroll-mt-24 border-t border-[#2b2634] pt-10 mt-10 first:mt-0 first:border-t-0 first:pt-0">
+      {kicker && <p className="text-xs font-semibold uppercase tracking-widest text-[#d6b8fc]">{kicker}</p>}
       <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">{title}</h2>
-      <div className="mt-4 space-y-4 text-[15px] leading-7 text-zinc-300 [&_code]:rounded [&_code]:bg-zinc-900 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-sm [&_code]:text-zinc-200 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6">{children}</div>
+      <div className="mt-4 space-y-4 text-[15px] leading-7 text-[#d9d3e0] [&_code]:rounded [&_code]:bg-[#1b1820] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-sm [&_code]:text-[#ece8f1] [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6">{children}</div>
     </section>
   );
 }
 
 function Callout({ type, title, children }: { type: "info" | "tip"; title: string; children: React.ReactNode }) {
   return (
-    <div className={`not-prose rounded-xl border px-4 py-3 ${type === "info" ? "border-blue-500/20 bg-blue-500/10 text-blue-200" : "border-emerald-500/20 bg-emerald-500/10 text-emerald-200"}`}>
+    <div className={`not-prose rounded-xl border px-4 py-3 ${type === "info" ? "border-[#8aa8ff]/20 bg-[#8aa8ff]/10 text-[#cdd9ff]" : "border-[#d6b8fc]/25 bg-[#d6b8fc]/10 text-[#e3d2fb]"}`}>
       <p className="text-sm font-semibold">{title}</p>
       <p className="mt-1 text-sm leading-6 opacity-80">{children}</p>
     </div>
@@ -372,11 +405,11 @@ function Steps({ steps }: { steps: { title: string; desc: string }[] }) {
   return (
     <div className="not-prose space-y-3">
       {steps.map((s, i) => (
-        <div key={i} className="flex gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-xs font-bold text-zinc-300">{i + 1}</span>
+        <div key={i} className="flex gap-3 rounded-xl border border-[#36313c] bg-[#1b1820] p-4">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#26222d] text-xs font-bold text-[#d9d3e0]">{i + 1}</span>
           <div>
             <p className="text-sm font-medium text-white">{s.title}</p>
-            <p className="text-sm text-zinc-400">{s.desc}</p>
+            <p className="text-sm text-[#bcb6c4]">{s.desc}</p>
           </div>
         </div>
       ))}
@@ -387,29 +420,31 @@ function Steps({ steps }: { steps: { title: string; desc: string }[] }) {
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="not-prose relative overflow-hidden rounded-xl border border-zinc-800 bg-[#0f0f0f]">
-      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2">
-        <span className="text-xs font-mono text-zinc-500">{lang}</span>
+    <div className="not-prose relative overflow-hidden rounded-xl border border-[#36313c] bg-[#151219]">
+      <div className="flex items-center justify-between border-b border-[#36313c] px-4 py-2">
+        <span className="text-xs font-mono text-[#9d95a8]">{lang}</span>
         <button
+          type="button"
           onClick={async () => { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
-          className="rounded-full bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:bg-zinc-700"
+          aria-label={copied ? "Copied to clipboard" : `Copy ${lang} code`}
+          className="rounded-full bg-[#26222d] px-2.5 py-1 text-xs font-medium text-[#d9d3e0] hover:bg-[#3a3445]"
         >
           {copied ? "Copied!" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto p-4 text-sm leading-6 text-zinc-300"><code>{code}</code></pre>
+      <pre className="overflow-x-auto p-4 text-sm leading-6 text-[#d9d3e0]"><code>{code}</code></pre>
     </div>
   );
 }
 
 function VendorCard({ name, status, note }: { name: string; status: string; note: string }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+    <div className="rounded-xl border border-[#36313c] bg-[#1b1820] p-4">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-white">{name}</p>
-        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${status === "live" ? "bg-green-500/15 text-emerald-300 ring-1 ring-green-500/20" : "bg-zinc-800 text-zinc-400"}`}>{status}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${status === "live" ? "bg-[#7ee2b8]/15 text-[#9be8c7] ring-1 ring-[#7ee2b8]/20" : "bg-[#26222d] text-[#bcb6c4]"}`}>{status}</span>
       </div>
-      <p className="mt-1 text-xs text-zinc-500">{note}</p>
+      <p className="mt-1 text-xs text-[#9d95a8]">{note}</p>
     </div>
   );
 }
@@ -417,15 +452,15 @@ function VendorCard({ name, status, note }: { name: string; status: string; note
 function Faq({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="not-prose rounded-xl border border-zinc-800 bg-zinc-900">
+    <div className="not-prose rounded-xl border border-[#36313c] bg-[#1b1820]">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-3 text-left">
         <span className="text-sm font-medium text-white">{q}</span>
-        <span className="ml-4 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-800 text-zinc-400">{open ? "−" : "+"}</span>
+        <span className="ml-4 flex h-6 w-6 items-center justify-center rounded-full bg-[#26222d] text-[#bcb6c4]">{open ? "−" : "+"}</span>
       </button>
       <AnimatePresence>
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <p className="px-4 pb-4 text-sm leading-6 text-zinc-400">{a}</p>
+            <p className="px-4 pb-4 text-sm leading-6 text-[#bcb6c4]">{a}</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -465,7 +500,7 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
+            className="fixed inset-0 z-40 bg-[#120f17]/40 backdrop-blur-[2px]"
           />
         )}
       </AnimatePresence>
@@ -478,10 +513,10 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.98 }}
               transition={{ type: "spring", stiffness: 400, damping: 28 }}
-              className="mb-3 w-full overflow-hidden rounded-[24px] border border-zinc-800 bg-zinc-900 shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
+              className="mb-3 w-full overflow-hidden rounded-[24px] border border-[#36313c] bg-[#1b1820] shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
             >
               <div className="px-5 pt-4 pb-2">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Table of contents</p>
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#9d95a8]">Table of contents</p>
               </div>
 
               <div className="max-h-[50vh] overflow-y-auto no-scrollbar px-2 pb-2">
@@ -495,12 +530,12 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
                         onClick={() => setOpen(false)}
                         className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm transition-colors ${
                           isActive
-                            ? "bg-zinc-800 text-white font-medium shadow-sm"
-                            : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
+                            ? "bg-[#26222d] text-white font-medium shadow-sm"
+                            : "text-[#bcb6c4] hover:bg-[#26222d]/60 hover:text-[#ece8f1]"
                         }`}
                       >
                         <span className={item.indent ? "pl-4" : ""}>{item.label}</span>
-                        {isActive && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        {isActive && <span className="h-1.5 w-1.5 rounded-full bg-[#d6b8fc]" />}
                       </a>
                     );
                   })}
@@ -508,13 +543,13 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
               </div>
 
               {/* footer inside expanded - shows current like collapsed */}
-              <div className="flex items-center justify-between border-t border-zinc-800 bg-zinc-900 px-4 py-3">
+              <div className="flex items-center justify-between border-t border-[#36313c] bg-[#1b1820] px-4 py-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b8fc]" />
                   <span className="truncate text-sm font-medium text-white">{activeLabel}</span>
                 </div>
                 <div className="ml-4 flex items-center gap-3">
-                  <span className="hidden text-xs text-zinc-500 sm:inline">{Math.round(progress * 100)}%</span>
+                  <span className="hidden text-xs text-[#9d95a8] sm:inline">{Math.round(progress * 100)}%</span>
                   <CircularProgress progress={progress} />
                 </div>
               </div>
@@ -526,27 +561,27 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
         <motion.button
           onClick={() => setOpen(!open)}
           layout
-          className="flex w-full items-center justify-between gap-3 rounded-full border border-zinc-700 bg-zinc-900/95 px-4 py-[10px] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl hover:border-zinc-600 transition-colors sm:px-5"
+          className="flex w-full items-center justify-between gap-3 rounded-full border border-[#4b4159] bg-[#1b1820]/95 px-4 py-[10px] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl hover:border-[#d6b8fc]/40 transition-colors sm:px-5"
           whileTap={{ scale: 0.98 }}
         >
           <span className="flex min-w-0 items-center gap-3">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.6)]" />
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#d6b8fc] shadow-[0_0_8px_rgba(255,255,255,0.6)]" />
             <span className="truncate text-sm font-medium text-white">{activeLabel}</span>
           </span>
 
           <span className="flex items-center gap-3 shrink-0">
-            <span className="hidden text-xs text-zinc-400 sm:inline">
+            <span className="hidden text-xs text-[#bcb6c4] sm:inline">
               {open ? "Close" : `${items.findIndex((i) => i.id === activeId) + 1} / ${items.length}`}
             </span>
             <span className="relative flex h-7 w-7 items-center justify-center">
               <svg width="28" height="28" viewBox="0 0 28 28" className="-rotate-90">
-                <circle cx="14" cy="14" r="11" fill="none" stroke="#27272a" strokeWidth="2" />
+                <circle cx="14" cy="14" r="11" fill="none" stroke="#36313c" strokeWidth="2" />
                 <motion.circle
                   cx="14"
                   cy="14"
                   r="11"
                   fill="none"
-                  stroke="white"
+                  stroke="#d6b8fc"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
@@ -556,9 +591,9 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
               </svg>
               <span className="absolute">
                 {open ? (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6L18 18M18 6L6 18" /></svg>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#d6b8fc" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6L18 18M18 6L6 18" /></svg>
                 ) : (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#d6b8fc" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
                 )}
               </span>
             </span>
@@ -566,7 +601,7 @@ function FloatingDock({ items, activeId, activeLabel }: { items: TocItem[]; acti
         </motion.button>
 
         {/* hint */}
-        <p className="mt-2 hidden text-center text-xs text-zinc-500 sm:block">
+        <p className="mt-2 hidden text-center text-xs text-[#9d95a8] sm:block">
           {open ? "Press Esc to close" : "Tap to browse sections"}
         </p>
       </div>
@@ -580,13 +615,13 @@ function CircularProgress({ progress }: { progress: number }) {
   return (
     <span className="relative flex h-7 w-7 items-center justify-center">
       <svg width="28" height="28" viewBox="0 0 28 28" className="-rotate-90">
-        <circle cx="14" cy="14" r="11" fill="none" stroke="#27272a" strokeWidth="2" />
+        <circle cx="14" cy="14" r="11" fill="none" stroke="#36313c" strokeWidth="2" />
         <circle
           cx="14"
           cy="14"
           r="11"
           fill="none"
-          stroke="white"
+          stroke="#d6b8fc"
           strokeWidth="2"
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -594,7 +629,7 @@ function CircularProgress({ progress }: { progress: number }) {
           style={{ transition: "stroke-dashoffset 0.15s linear" }}
         />
       </svg>
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" className="absolute" strokeLinecap="round">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#d6b8fc" strokeWidth="2" className="absolute" strokeLinecap="round">
         <path d="M6 9l6 6 6-6" />
       </svg>
     </span>

@@ -251,3 +251,34 @@ model AuditLog {
   @@index([repositoryId, createdAt])
   @@index([event, createdAt])
 }
+
+model BetaRequest {
+  id         String   @id @default(cuid())
+  email      String   @unique
+  vendors    String[] @default([])
+  status     String   @default("pending")
+  source     String   @default("website")
+  reviewedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model FixQueueJob {
+  id          String    @id @default(cuid())
+  impactId    String    @unique
+  repositoryId String
+  payload     Json
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, availableAt])
+  @@index([repositoryId, status])
+}

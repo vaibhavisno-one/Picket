@@ -21,6 +21,14 @@ export interface FixQueueItem {
   }>;
 }
 
+function serialize(item: FixQueueItem): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(item)) as Record<string, unknown>;
+}
+
+function deserialize(payload: unknown): FixQueueItem {
+  return payload as FixQueueItem;
+}
+
 export class FixQueue {
   private static queue: FixQueueItem[] = [];
   private static processing = false;
@@ -28,6 +36,30 @@ export class FixQueue {
   static enqueue(item: FixQueueItem): void {
     this.queue.push(item);
     logger.info({ queueLength: this.queue.length }, "Item added to fix queue");
+  }
+
+  /** Persist a job before processing so a process restart does not lose beta work. */
+  static async enqueuePersistent(item: FixQueueItem): Promise<void> {
+    await db.fixQueueJob.upsert({
+      where: { impactId: item.impactId },
+      create: {
+        impactId: item.impactId,
+        repositoryId: item.repositoryId,
+        payload: serialize(item) as any,
+        status: "pending",
+        availableAt: new Date(),
+      },
+      update: {
+        repositoryId: item.repositoryId,
+        payload: serialize(item) as any,
+        status: "pending",
+        availableAt: new Date(),
+        startedAt: null,
+        completedAt: null,
+        lastError: null,
+      },
+    });
+    logger.info({ impactId: item.impactId }, "Persisted fix queue item");
   }
 
   static dequeue(): FixQueueItem | undefined {
@@ -56,20 +88,60 @@ export class FixQueue {
 
     this.processing = true;
 
-    while (this.queue.length > 0) {
-      const item = this.dequeue();
-      if (!item) break;
-
-      try {
-        logger.info({ impactId: item.impactId }, "Processing fix queue item");
-        await processor(item);
-        logger.info({ impactId: item.impactId }, "Fix queue item processed");
-      } catch (error) {
-        logger.error({ error, impactId: item.impactId }, "Fix queue item failed");
+    try {
+      while (this.queue.length > 0) {
+        const item = this.dequeue();
+        if (!item) break;
+        await this.processItem(item, processor);
       }
-    }
 
-    this.processing = false;
+      // Claim persisted jobs one at a time. updateMany prevents another app
+      // instance from processing the same job if a deployment overlaps.
+      while (true) {
+        const jobs = await db.fixQueueJob.findMany({
+          where: { status: "pending", availableAt: { lte: new Date() } },
+          orderBy: { createdAt: "asc" },
+          take: 25,
+        });
+        if (jobs.length === 0) break;
+
+        for (const job of jobs) {
+          const claimed = await db.fixQueueJob.updateMany({
+            where: { id: job.id, status: "pending" },
+            data: { status: "processing", startedAt: new Date(), attempts: { increment: 1 } },
+          });
+          if (claimed.count !== 1) continue;
+
+          try {
+            await processor(deserialize(job.payload));
+            await db.fixQueueJob.update({
+              where: { id: job.id },
+              data: { status: "completed", completedAt: new Date(), lastError: null },
+            });
+            logger.info({ impactId: job.impactId }, "Persisted fix queue item processed");
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            await db.fixQueueJob.update({
+              where: { id: job.id },
+              data: { status: "failed", lastError: message },
+            });
+            logger.error({ error: message, impactId: job.impactId }, "Persisted fix queue item failed");
+          }
+        }
+      }
+    } finally {
+      this.processing = false;
+    }
+  }
+
+  private static async processItem(item: FixQueueItem, processor: (item: FixQueueItem) => Promise<void>): Promise<void> {
+    try {
+      logger.info({ impactId: item.impactId }, "Processing fix queue item");
+      await processor(item);
+      logger.info({ impactId: item.impactId }, "Fix queue item processed");
+    } catch (error) {
+      logger.error({ error, impactId: item.impactId }, "Fix queue item failed");
+    }
   }
 
   static async createFixQueueItems(notificationId: string): Promise<number> {
@@ -109,7 +181,7 @@ export class FixQueue {
         },
       });
 
-      this.enqueue({
+      await this.enqueuePersistent({
         impactId: impact.id,
         repositoryId: impact.repositoryId,
         vendorId: impact.notification.vendorId,
@@ -368,7 +440,7 @@ export class FixQueue {
   }
 
   /** Convenience: process all queued items with default validation pipeline */
-  static async processQueueWithValidation(): Promise<void> {
-    return FixQueue.processQueue((item) => FixQueue.defaultProcessor(item));
+  static async processQueueWithValidation(opts: { octokit?: any } = {}): Promise<void> {
+    return FixQueue.processQueue((item) => FixQueue.defaultProcessor(item, opts));
   }
 }
