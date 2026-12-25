@@ -24,22 +24,19 @@ export class PythonAdapter implements ILanguageAdapter {
   }
 
   async parse(filePath: string, content: string): Promise<AdapterParseResult[]> {
-    // Prefer LibCST; fallback to legacy ast analyzer
+    // Prefer LibCST; fall back to legacy ast analyzer when LibCST is unavailable or fails
     const libCstResult = await this.parseWithLibCst(filePath, content);
-    if (libCstResult.length > 0 || content.includes("import")) {
-      // If LibCST succeeded or file contains imports, trust its result (even if empty, it's more accurate)
-      // But if libCstResult empty and content has no imports, also return empty
+    if (libCstResult !== null) {
       return libCstResult;
     }
-    // Fallback to legacy ast via subprocess with temp file
     return this.parseWithLegacyAst(filePath, content);
   }
 
-  private async parseWithLibCst(filePath: string, content: string): Promise<AdapterParseResult[]> {
+  private async parseWithLibCst(filePath: string, content: string): Promise<AdapterParseResult[] | null> {
     const analyzerPath = this.getLibCstAnalyzerPath();
     if (!analyzerPath) {
       logger.warn({ filePath }, "LibCST analyzer not found, fallback to legacy");
-      return [];
+      return null;
     }
 
     // Write content to temp file for libcst analyzer (it expects file path)
@@ -59,19 +56,19 @@ export class PythonAdapter implements ILanguageAdapter {
           // If libcst not installed, fallback
           if (stderr.includes("ModuleNotFoundError") && stderr.includes("libcst")) {
             logger.warn({ filePath }, "libcst not installed, fallback to legacy");
-            return [];
+            return null;
           }
           // Try next interpreter
           if (err.code === 127 || stderr.includes("command not found")) continue;
-          // For other errors (parse error), return empty
+          // For other errors (parse error), return null so legacy can try
           logger.debug({ err: err.message, filePath }, "LibCST parse failed, trying legacy");
-          return [];
+          return null;
         }
       }
     } finally {
       try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
     }
-    return [];
+    return null;
   }
 
   private async parseWithLegacyAst(filePath: string, content: string): Promise<AdapterParseResult[]> {
@@ -184,7 +181,6 @@ export class PythonAdapter implements ILanguageAdapter {
       path.join(__dirname, "../utils/python_analyzer_libcst.py"),
       path.join(__dirname, "python_analyzer_libcst.py"),
       path.join(__dirname, "../../utils/python_analyzer_libcst.py"),
-      "/home/vaibhavkumar/Desktop/Picket/apps/github-app/src/utils/python_analyzer_libcst.py",
     ];
     for (const p of candidates) {
       if (fs.existsSync(p)) return p;

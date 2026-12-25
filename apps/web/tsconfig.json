@@ -21,6 +21,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@picket/shared/*": ["../../packages/shared/src/*"],
+      "@picket/db": ["../../packages/db/src/index.ts"],
       "@picket/db/*": ["../../packages/db/src/*"]
     }
   },
